@@ -1,41 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0: ricevute dei costi, controllo del planner e impostazioni ricercabili"
-date: 2026-11-28
+title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e configurações pesquisáveis"
+date: 2026-11-30
 category: update
-summary: "Le ricevute dei costi ora usano l'indice prezzi pubblico di OpenRouter per le esecuzioni fuori da serve, il planner è configurabile per lane e la ricerca delle impostazioni di Desktop trova la tabella di routing dei modelli."
+summary: "Os recibos de custo agora usam o índice público de preços do OpenRouter para execuções fora do serve, o planner pode ser desabilitado por raia ou execução via API, e a busca das configurações no Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## Cosa è cambiato per le ricevute dei costi
+## O que muda no rastreamento de custos
 
-Le esecuzioni fuori da `serve` prima si basavano su un catalogo prezzi statico o incompleto. Quando lo slug di un modello non corrispondeva esattamente, la ricevuta mostrava una tariffa sbagliata o ometteva del tutto la riga del costo. Questo rendeva difficile verificare la spesa su varianti fine-tuned o modelli appena rilasciati.
+Antes da 0.92.0, os recibos de custo para execuções fora do `serve` dependiam de um catálogo estático que se distanciava dos preços reais dos provedores. Um slug de modelo que não batesse exatamente com o catálogo caía para uma taxa genérica, então você não podia confiar no recibo de uma execução que usasse uma variante menos comum. O próprio recibo não dava nenhuma indicação de qual taxa foi aplicada ou se era um fallback.
 
-La versione 0.92.0 passa quelle esecuzioni all'indice prezzi pubblico di OpenRouter. Gli slug esatti dei modelli ora recuperano le proprie tariffe direttamente dall'indice. Le chiamate strict conservano anche il preventivo accettato in fase di ammissione, quindi la ricevuta riflette il prezzo che l'agente ha effettivamente approvato, non una stima successiva. La voce di catalogo `gpt-oss-20b` è stata aggiornata per rispecchiare i prezzi correnti.
+Esta versão migra essas execuções para o índice público de preços do OpenRouter. Quando o slug do modelo corresponde a uma entrada no índice, o recibo usa aquela taxa específica. Quando uma execução é admitida sob modo estrito, o recibo retém a cotação exata usada no momento da admissão. Agora você vê se o custo reflete uma correspondência precisa ou uma taxa cotada, e o valor no recibo corresponde ao que o provedor de fato cobrou. A entrada do catálogo `gpt-oss-20b` também foi atualizada para se alinhar com o preço atual, então execuções que a referenciam não produzem mais totais enganosos.
 
-Per chiunque tenga traccia dei costi per singola esecuzione al di fuori del percorso `serve`, le ricevute ora sono accurate senza bisogno di correzioni manuali. Se un modello è presente nell'indice pubblico, l'agente lo prezza correttamente. Se lo slug è sconosciuto, la ricevuta lo segnala chiaramente invece di andare silenziosamente a zero.
+A mudança importa porque criadores de agentes que rodam cargas de trabalho sensíveis a custo fora do `serve` estavam tomando decisões com dados incorretos. Um recibo que reportava custo alguns pontos percentuais abaixo, multiplicado por centenas de execuções, gerava surpresas no orçamento. O novo comportamento te dá um recibo que você pode conciliar com o painel do provedor sem ajuste manual.
 
-## Il planner non è più sempre attivo
+## Controle do planner vai para onde você precisa
 
-Prima di questa release, il planner girava su ogni lane, ogni chiamata API e ogni passo di workflow solve. Non c'era modo di disabilitarlo per task in cui la pianificazione aggiungeva latenza senza migliorare il risultato. I team che volevano esecuzioni più veloci su lane semplici dovevano aggirare il framework.
+O planner estava sempre ligado e não havia como desligá-lo para uma raia específica, uma chamada de API ou um passo de resolução de workflow. Se você tinha uma raia que executava uma única chamada de ferramenta determinística, o planner rodava mesmo assim, adicionando latência e custo de tokens sem benefício. Se você chamava o agente via API para uma tarefa que precisava de um caminho de execução direto, você pagava por planejamento que não queria.
 
-`use_planner` ora è un flag di configurazione esposto su lane Kanban, esecuzioni API e passi di workflow solve. Il planner rimane attivo di default, quindi il comportamento esistente non cambia a meno che non si faccia opt-out. Impostare il flag a `false` su una lane salta interamente la fase di pianificazione e procede direttamente all'esecuzione.
+A versão 0.92.0 expõe `use_planner` como uma flag de configuração em raias Kanban, execuções via API e passos de resolução de workflow. O planner permanece ligado por padrão, então o comportamento existente não muda a menos que você opte por desligar. Defina a flag como false em uma raia que executa um único passo de recuperação, e o agente pula a fase de planejamento por completo. Defina-a em uma execução via API que segue uma sequência conhecida, e você economiza os tokens de planejamento. A flag é por contexto: uma raia com planejamento desabilitado não afeta outras raias nem o padrão global.
 
-Questo è particolarmente rilevante per lane che gestiscono operazioni deterministiche a passo singolo. Una lane che chiama un endpoint noto o trasforma un payload con uno schema fisso non trae beneficio da un passaggio di pianificazione. Rimuoverlo riduce la latenza e il consumo di token senza influire sulla correttezza. Il flag è per-lane, quindi puoi tenere il planner attivo per task ambigui e disattivarlo per quelli meccanici all'interno dello stesso progetto.
+Isso não é uma reescrita do planner. É uma superfície de controle para casos em que o planejamento era puro overhead. Se o seu agente se beneficia do planner, mantenha o padrão. Se você tem uma raia onde sabe exatamente o que o agente deve fazer, agora você tem a chave.
 
-## Le impostazioni Desktop sono ricercabili
+## Configurações do Desktop que você encontra
 
-La ricerca delle impostazioni nell'app Desktop precedentemente non indicizzava la tabella di routing per ruolo dei modelli. Trovare quale modello fosse assegnato a un ruolo specifico richiedeva di scorrere l'intera lista. Questo attrito cresceva man mano che i team aggiungevano più ruoli e modelli di fallback.
+A busca de configurações do app Desktop antes não indexava a tabela de roteamento de modelo por papel. Você podia buscar por um nome de modelo e não obter resultado, mesmo que o modelo estivesse atribuído a um papel na configuração de roteamento. A tabela de roteamento era invisível para a busca, então você precisava rolar o painel de configurações para encontrá-la.
 
-La ricerca ora copre la tabella di routing. Digitare il nome di un ruolo o lo slug di un modello nella barra di ricerca delle impostazioni restituisce direttamente le voci di routing corrispondenti. Lo stesso aggiornamento corregge il routing e la copia delle ricevute in portoghese brasiliano, dove etichette troncate rendevano la tabella di routing più difficile da leggere. Le nuove conversazioni e i turni di sola risposta mostrano anche indicatori di stato più chiari, così sai se l'agente è in attesa di una risposta dal modello o sta elaborando una chiamata a strumento.
+A busca agora inclui a tabela de roteamento. Digite um nome de modelo ou um papel, e a busca retorna a entrada de roteamento correspondente. O painel de roteamento e a cópia do recibo também são exibidos corretamente em português brasileiro, onde traduções anteriores quebravam o layout ou exibiam chaves placeholder. Novas conversas e turnos só de resposta mostram rótulos de status mais claros, para que você saiba se o agente está esperando o resultado de uma ferramenta ou compondo uma resposta sem precisar adivinhar por um spinner.
 
-## Esperimenti rimasti opt-in
+## O que fazer agora
 
-Diversi esperimenti sono stati integrati senza cambiare i default. L'estrazione della memoria con un modello esplicito e pre-filtro deterministico è disponibile ma disattivata. Il benchmark non è stato conclusivo, quindi il limite di 6.000 caratteri e il modello globale rimangono. Un tier di modelli cron più economico è stato testato su job sintetici e ha totalizzato sette risposte corrette su otto, ma i carichi di lavoro in produzione non sono stati misurati. Anche gli esperimenti di raffinamento del design e proporzionalità dei prompt rimangono disattivati di default.
-
-Sono disponibili dietro feature flag per i team che vogliono testarli nei propri ambienti. Nulla è cambiato automaticamente.
-
-## Cosa fare ora
-
-Aggiorna con `pip install chimera-agent==0.92.0`. Se esegui agenti fuori da `serve`, controlla la tua prossima ricevuta per confermare che i prezzi corrispondano all'indice pubblico di OpenRouter. Per le lane che non hanno bisogno di pianificazione, aggiungi `use_planner: false` alla configurazione della lane. Gli utenti Desktop possono aprire le impostazioni e cercare il nome di un ruolo per verificare che la tabella di routing sia indicizzata.
-
-Note di rilascio complete: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Atualize com `pip install chimera-agent --upgrade`. Se você tem raias ou execuções via API que não precisam de planejamento, defina `use_planner: false` na configuração delas. Confira um recibo de custo de uma execução fora do `serve` com o painel do seu provedor para confirmar o novo alinhamento de preços. A lista completa de mudanças está nas [notas de versão][Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
