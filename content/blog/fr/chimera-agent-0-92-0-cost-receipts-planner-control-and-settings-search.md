@@ -1,35 +1,37 @@
 ---
 title: "Chimera Agent 0.92.0 : reçus de coûts, contrôle du planificateur et recherche dans les paramètres"
-date: 2026-11-26
+date: 2026-12-01
 category: update
-summary: "Les reçus de coûts utilisent désormais l'index public des prix d'OpenRouter pour les exécutions hors de `serve`. Le planificateur est configurable par lane, et la recherche des paramètres de Desktop trouve la table de routage."
+summary: "Les reçus de coûts utilisent désormais la tarification publique, le planificateur est configurable par lane, et la recherche des paramètres Desktop trouve la table de routage."
 version: "0.92.0"
 ---
 
-## Ce qui change pour le suivi des coûts
+## Ce qui change pour les reçus de coûts
 
-Avant la 0.92.0, les reçus de coûts pour les exécutions hors de `serve` reposaient sur un catalogue interne statique. Si un slug de modèle ne correspondait pas exactement, le reçu affichait un zéro ou un taux de repli qui ne reflétait pas le coût réel de l'appel. L'entrée `gpt-oss-20b` était obsolète, et les appels à admission stricte perdaient le devis avec lequel ils avaient été admis, ce qui rendait impossible d'auditer pourquoi une exécution donnée avait coûté ce qu'elle avait coûté.
+Avant la 0.92.0, le suivi des coûts hors de `serve` reposait sur une table de prix interne et statique qui s'écartait des tarifs réels des fournisseurs. Impossible de faire confiance aux chiffres du reçu, surtout avec des slugs de modèles exacts ou des appels d'admission stricts. Le reçu était une estimation grossière, pas un enregistrement.
 
-Cette version bascule ces exécutions vers l'index public des prix d'OpenRouter. Les slugs de modèles exacts récupèrent désormais leurs propres taux directement depuis cet index. Lorsqu'un appel strict est admis, le reçu conserve le devis utilisé au moment de l'admission au lieu de le recalculer plus tard. L'entrée du catalogue `gpt-oss-20b` a été actualisée pour correspondre à la tarification actuelle. Ensemble, ces changements font que le nombre que vous voyez dans le reçu est le montant réellement facturé, pas une approximation issue d'une table de correspondance périmée.
+Cette version fait basculer les exécutions hors de `serve` vers l'index de prix public d'OpenRouter. Les slugs de modèles exacts sont désormais résolus vers leurs propres tarifs au lieu de retomber sur une correspondance approximative. Les appels stricts conservent le devis reçu à l'admission, de sorte que le reçu correspond au coût affiché avant le lancement. L'entrée du catalogue `gpt-oss-20b` a également été actualisée pour refléter la tarification actuelle.
 
-## Le contrôle du planificateur se déplace là où vous configurez le travail
+Pour quiconque exécute des agents sur des endpoints payants, cela élimine une source de dérive budgétaire. Plus besoin de croiser les reçus avec les tableaux de bord des fournisseurs pour comprendre ce qu'une exécution a réellement coûté. Le chiffre sur le reçu est celui qui compte.
 
-Le planificateur était toujours actif, et il n'existait aucun interrupteur pour le désactiver sur une lane spécifique, une exécution d'API ou une étape de résolution de workflow. Si vous vouliez qu'une lane s'exécute sans phase de planification, vous deviez contourner le framework. Ce contournement cassait quand la valeur par défaut changeait ou quand un workflow réutilisait la définition de la lane.
+## Le contrôle du planificateur arrive là où vous en avez besoin
 
-Désormais, `use_planner` est un paramètre sur les lanes Kanban, les exécutions d'API et les étapes de résolution de workflow. Le planificateur reste actif par défaut, donc les configurations existantes ne changent pas de comportement. Définir `use_planner: false` sur une lane saute la phase de planification pour cette lane uniquement. Le même paramètre sur une exécution d'API ou une étape de résolution remplace la valeur par défaut de la lane pour cette exécution. Cela place la décision à côté de la définition du travail, là où elle doit être, plutôt que dans un flag global ou une variable d'environnement.
+Le planificateur était toujours actif, partout. Si vous vouliez une lane rapide sans phase de planification, ou une exécution API qui passe directement à l'exécution, impossible de le configurer. Le bouton du planificateur n'existait que dans les paramètres globaux, ce qui imposait un choix tout-ou-rien sur chaque lane, appel API et étape de résolution de workflow.
 
-## Des paramètres Desktop réellement trouvables
+La version 0.92.0 ajoute `use_planner` comme paramètre par contexte. Vous pouvez le définir sur des lanes Kanban individuelles, sur des exécutions API et sur des étapes de résolution de workflow. Le planificateur reste actif par défaut, donc les configurations existantes ne changent pas de comportement. Mais vous pouvez maintenant le désactiver là où il ajoute de la latence sans valeur — lanes de récupération simples, chaînes d'outils déterministes, ou tout chemin où le modèle ne bénéficie pas d'une phase de planification explicite.
 
-La table de routage par rôle de modèle existait avant cette version, mais la recherche des paramètres ne l'indexait pas. Il fallait savoir où elle se trouvait et y naviguer manuellement. En portugais brésilien, les libellés de routage et le texte des reçus s'affichaient incorrectement, et les nouvelles conversations montraient un statut qui ne permettait pas de comprendre ce qui se passait.
+C'est important parce que la planification a un coût réel en tokens et en temps. Une lane qui récupère un document et le résume n'a pas besoin d'un plan. Une lane qui orchestre cinq outils sur trois cycles de raisonnement, si. Avant, vous payiez la taxe de planification sur les deux. Maintenant, c'est vous qui décidez.
 
-La recherche des paramètres trouve désormais la table de routage. Vous pouvez taper un nom de rôle et accéder directement à l'affectation. Le texte de routage et des reçus s'affiche correctement en portugais brésilien. Les nouvelles conversations et les tours en mode réponse seule affichent un statut plus clair, pour que vous sachiez si le modèle charge, réfléchit ou attend une entrée.
+## Les paramètres Desktop deviennent trouvables
 
-## Des expérimentations qui n'ont pas changé les valeurs par défaut
+La recherche dans les paramètres de l'application Desktop ignorait auparavant la table de routage par rôle de modèle. Vous pouviez chercher « routing » ou un nom de rôle et n'obtenir aucun résultat, même si la table existait dans le panneau des paramètres. Il fallait savoir où faire défiler.
 
-Trois expérimentations sont arrivées dans cette version, et aucune ne change le comportement par défaut. Le benchmark d'extraction de mémoire n'a pas été concluant ; la limite de 6 000 caractères et le modèle global restent les valeurs par défaut, avec un modèle d'extraction explicite et un pré-filtre déterministe disponibles en opt-in. L'expérimentation sur le tier de modèle cron a montré une exactitude totale sur sept des huit tâches synthétiques, mais les tâches synthétiques ne sont pas des tâches de production, et les valeurs par défaut restent inchangées. Les expérimentations de raffinement lean du Design et de proportionnalité des prompts restent désactivées par défaut.
+La recherche indexe désormais la table de routage. Taper un nom de rôle ou « routing » vous amène directement aux contrôles d'affectation. C'est un petit changement en code, mais une vraie réduction de friction pour quiconque gère plusieurs modèles à travers différents rôles.
 
-Ces expérimentations sont documentées dans les notes de version pour les équipes qui veulent les tester sur leurs propres charges de travail. Ne les activez pas en production sans mesurer par rapport à vos propres données.
+La même mise à jour Desktop corrige deux problèmes de localisation. Les libellés de routage et le texte des reçus s'affichent maintenant correctement en portugais brésilien, alors qu'ils retombaient auparavant en anglais ou montraient des chaînes cassées. Les indicateurs de nouvelle conversation et les statuts de tour en mode réponse seule sont aussi plus clairs, éliminant l'ambiguïté sur le fait qu'un tour est encore en cours ou terminé.
 
 ## Que faire maintenant
 
-Mettez à niveau avec `pip install chimera-agent==0.92.0`. Si vous exécutez des charges avec suivi des coûts hors de `serve`, vérifiez vos reçus après la mise à niveau — les montants refléteront l'index public d'OpenRouter. Si vous avez des lanes qui devraient sauter la planification, ajoutez `use_planner: false` à la définition de la lane. Les utilisateurs Desktop sur macOS et Windows doivent noter que les installateurs ne sont pas signés et peuvent demander une confirmation au premier lancement ; l'application vérifie les signatures des bundles de mise à jour après cela. Les notes de version complètes sont disponibles sur [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Mettez à niveau avec `pip install chimera-agent --upgrade` et redémarrez votre application Desktop si vous l'utilisez. Passez en revue vos lanes Kanban et vos exécutions API pour repérer les endroits où la planification ajoute du coût sans bénéfice — vous pouvez maintenant définir `use_planner: false` sur ces contextes. Vérifiez vos reçus de coûts par rapport à la nouvelle tarification publique ; ils devraient correspondre sans ajustement manuel.
+
+Notes de version complètes : [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
