@@ -1,37 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
-date: 2026-12-01
+title: "Chimera Agent 0.92.0: コスト明細、プランナー制御、設定検索の改善"
+date: 2026-12-02
 category: update
-summary: "Os recibos de custo agora usam preços públicos, o planner é configurável por trilha e a busca das configurações do Desktop encontra a tabela de roteamento."
+summary: "serve外部の実行でもモデルごとの正確なコストが表示されるようになり、プランナーはレーンとAPI実行で設定可能に。Desktopの設定検索はルーティングテーブルもヒットするようになった。"
 version: "0.92.0"
 ---
 
-## O que muda nos recibos de custo
+## 支払いと表示の一致
 
-Antes da 0.92.0, o rastreamento de custo fora do `serve` dependia de um mapa de preços interno e estático que se distanciava das taxas reais dos provedores. Não dava para confiar nos números do seu recibo, especialmente ao usar slugs exatos de modelo ou chamadas de admissão estrita. O recibo era uma estimativa grosseira, não um registro.
+`serve` 外部での実行におけるコスト追跡に、微妙だが確実な不具合があった。システムは汎用的な価格フォールバックを使用しており、実際に呼び出している特定のモデルを無視していた。固定のモデルスラッグに対してワークフローを実行すると、明細にはその正確なモデルの実コストではなく、ブレンドされた、あるいはデフォルトのレートが表示されることが多かった。タスクごとのコストを追跡したり、プロバイダを比較している人にとって、この数字はミスリーディングだった。
 
-Esta versão migra as execuções fora do `serve` para o índice público de preços do OpenRouter. Slugs exatos de modelo agora são resolvidos com suas próprias taxas, em vez de recorrer a uma correspondência fuzzy. Chamadas estritas preservam a cotação que receberam na admissão, então o recibo corresponde ao custo que você viu antes da execução começar. A entrada do catálogo `gpt-oss-20b` também foi atualizada para refletir os preços atuais.
+バージョン0.92.0では、OpenRouterの公開価格インデックスから直接レートを取得することでこれを修正する。実行時に対象が正確なモデルスラッグである場合、明細はそのスラッグのレートを反映するようになった。モデルがロックされ、再マッピングできない厳密な呼び出しでは、実行受付時に有効だった見積もりが保持される。近似値ではなく、実際に行った呼び出しのコストと一致する明細が得られる。
 
-Para quem roda agentes em endpoints pagos, isso elimina uma fonte de desvio de orçamento. Você não precisa mais cruzar recibos com dashboards de provedores para entender o custo real de uma execução. O número no recibo é o número que importa.
+`gpt-oss-20b` カタログエントリも更新された。このエントリを使用していて古い価格に気づいた場合、更新されたインデックスにより現在のレートと整合するはずだ。
 
-## Controle do planner vai para onde você precisa
+## プランナーは常時オンではなくなった
 
-O planner estava sempre ligado, em todo lugar. Se você quisesse uma trilha rápida que pulasse o planejamento, ou uma execução de API que fosse direto para a ação, não era possível configurar isso. O toggle do planner existia apenas nas configurações globais, o que forçava uma escolha tudo-ou-nada em cada trilha, chamada de API e etapa de resolução de workflow.
+今回のリリース以前は、プランナーはすべてのカンバンレーン、すべてのAPI送信実行、すべてのワークフロー解決ステップで実行されていた。これをオフにする方法はなかった。プランニングがレイテンシを追加するだけでアウトプットを改善しない決定論的パイプラインや単純なチェーンにとって、この強制的なオーバーヘッドは苛立たしいものだった。オプトアウトは不可能だった。
 
-A versão 0.92.0 adiciona `use_planner` como uma configuração por contexto. Você pode defini-la em trilhas Kanban individuais, em execuções de API e em etapas de resolução de workflow. O planner permanece ligado por padrão, então as configurações existentes não mudam de comportamento. Mas agora você pode desligá-lo onde ele adiciona latência sem valor — trilhas simples de recuperação, cadeias de ferramentas determinísticas ou qualquer caminho onde o modelo não se beneficia de uma fase explícita de planejamento.
+今回から `use_planner` が明示的な設定フラグとなった。カンバンボードではレーン単位で設定し、API実行パラメータで渡し、あるいはワークフロー内の個別の解決ステップで切り替える。デフォルトは `true` のままなので、既存のセットアップはこれまで通り動作する。しかし、ツール呼び出しの固定シーケンスを実行するレーンがあるなら、プランナーを無効にして推論パスを完全にスキップできる。この変更は、後方互換性を損なうことなく、推論時間をどこに費やすかを制御する力を与える。
 
-Isso importa porque planejar tem um custo real em tokens e tempo. Uma trilha que busca um documento e o resume não precisa de um plano. Uma trilha que orquestra cinco ferramentas em três rodadas de raciocínio precisa. Antes, você pagava o imposto do planejamento em ambas. Agora você decide.
+## 隠さないDesktop設定
 
-## Configurações do Desktop ficam encontráveis
+Desktopユーザー向けに2つのQoL改善が行われた。第一に、設定検索がモデル-ロール別ルーティングテーブルをインデックスするようになった。以前は、モデル名やロールを検索してもルーティングエントリがヒットせず、変更したいマッピングを見つけるために全リストをスクロールする必要があった。検索バーがルーティングの一致を返すようになり、該当エントリに直接ジャンプできる。
 
-A busca de configurações no app Desktop anteriormente ignorava a tabela de roteamento de modelo por função. Você podia buscar por "routing" ou um nome de função e não obter resultados, mesmo que a tabela existisse no painel de configurações. Você precisava saber onde rolar a página.
+第二に、ルーティングラベルと明細コピーのブラジルポルトガル語翻訳が不正確だった。文字列はUIを混乱させる機械翻訳の断片のように読めた。これらは文脈に即して正しく表示されるようになった。新しい会話インジケーターと応答のみのターンステータスもより明確なラベルで表示され、ターンが待機中、ストリーミング中、完了のいずれであるかの曖昧さが解消された。
 
-A busca agora indexa a tabela de roteamento. Digitar um nome de função ou "routing" leva você diretamente aos controles de atribuição. Esta é uma mudança pequena em código, mas uma redução real de atrito para quem gerencia múltiplos modelos entre funções.
+## 今何をすべきか
 
-A mesma atualização do Desktop corrige dois problemas de localização. Labels de roteamento e o texto do recibo agora são exibidos corretamente em português brasileiro, onde antes voltavam para o inglês ou mostravam strings quebradas. Indicadores de nova conversa e status de turnos somente de resposta também estão mais claros, removendo a ambiguidade sobre se um turno ainda está rodando ou foi concluído.
+`pip install chimera-agent==0.92.0` でアップグレードする。`serve` 外部でワークフローを実行しているなら、コスト明細を確認してほしい。OpenRouterインデックスからのモデルごとのレートが反映されているはずだ。プランニングが不要なカンバンレーンやAPI実行がある場合は、それらの設定に `use_planner: false` を追加する。macOSまたはWindowsのDesktopユーザーは、インストーラーが未署名のままであり、初回起動時に警告が表示される可能性があることに注意。アプリはインストール後のアップデーターバンドルで署名を検証する。
 
-## O que fazer agora
-
-Atualize com `pip install chimera-agent --upgrade` e reinicie seu app Desktop se você o utiliza. Revise suas trilhas Kanban e execuções de API em busca de lugares onde o planejamento adiciona custo sem benefício — agora você pode definir `use_planner: false` nesses contextos. Verifique seus recibos de custo em relação à nova precificação pública; eles devem corresponder sem ajuste manual.
-
-Notas de versão completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+全リリースノート: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
