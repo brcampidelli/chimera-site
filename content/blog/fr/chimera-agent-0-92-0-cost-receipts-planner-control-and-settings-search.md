@@ -1,37 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0 : reçus de coûts, contrôle du planificateur et recherche dans les paramètres"
-date: 2026-12-01
+title: "Chimera Agent 0.92.0: Recibos de custo, controle do planner e busca nas configurações"
+date: 2026-12-02
 category: update
-summary: "Les reçus de coûts utilisent désormais la tarification publique, le planificateur est configurable par lane, et la recherche des paramètres Desktop trouve la table de routage."
+summary: "Execuções fora do serve agora mostram custos precisos por modelo, o planner é configurável em raias e execuções via API, e a busca das configurações no Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## Ce qui change pour les reçus de coûts
+## O que você paga é o que você vê
 
-Avant la 0.92.0, le suivi des coûts hors de `serve` reposait sur une table de prix interne et statique qui s'écartait des tarifs réels des fournisseurs. Impossible de faire confiance aux chiffres du reçu, surtout avec des slugs de modèles exacts ou des appels d'admission stricts. Le reçu était une estimation grossière, pas un enregistrement.
+O rastreamento de custos para execuções fora do `serve` estava quebrado de forma sutil. O sistema usava um fallback genérico de precificação que ignorava o modelo específico que você estava de fato chamando. Se você executasse um workflow contra um slug fixo de modelo, o recibo frequentemente mostrava uma taxa combinada ou padrão em vez do custo real para aquele modelo exato. Para quem rastreia gasto por tarefa ou compara provedores, os números eram enganosos.
 
-Cette version fait basculer les exécutions hors de `serve` vers l'index de prix public d'OpenRouter. Les slugs de modèles exacts sont désormais résolus vers leurs propres tarifs au lieu de retomber sur une correspondance approximative. Les appels stricts conservent le devis reçu à l'admission, de sorte que le reçu correspond au coût affiché avant le lancement. L'entrée du catalogue `gpt-oss-20b` a également été actualisée pour refléter la tarification actuelle.
+A versão 0.92.0 corrige isso puxando as taxas diretamente do índice público de preços do OpenRouter. Quando sua execução mira um slug exato de modelo, o recibo agora reflete a taxa para aquele slug. Chamadas estritas — onde o modelo está travado e não pode ser remapeado — preservam a cotação que estava em vigor no momento da admissão. Você recebe um recibo que corresponde ao custo real da chamada que fez, não uma aproximação.
 
-Pour quiconque exécute des agents sur des endpoints payants, cela élimine une source de dérive budgétaire. Plus besoin de croiser les reçus avec les tableaux de bord des fournisseurs pour comprendre ce qu'une exécution a réellement coûté. Le chiffre sur le reçu est celui qui compte.
+A entrada de catálogo `gpt-oss-20b` também recebeu uma atualização. Se você estava usando essa entrada e notou precificação desatualizada, o índice atualizado deve alinhá-la com as taxas atuais.
 
-## Le contrôle du planificateur arrive là où vous en avez besoin
+## O planner não está mais sempre ligado
 
-Le planificateur était toujours actif, partout. Si vous vouliez une lane rapide sans phase de planification, ou une exécution API qui passe directement à l'exécution, impossible de le configurer. Le bouton du planificateur n'existait que dans les paramètres globaux, ce qui imposait un choix tout-ou-rien sur chaque lane, appel API et étape de résolution de workflow.
+Antes desta versão, o planner executava em cada raia Kanban, cada execução submetida via API e cada passo de solução de workflow. Não havia como desligá-lo. Para pipelines determinísticos ou cadeias simples onde o planejamento adiciona latência sem melhorar o resultado, essa sobrecarga forçada era frustrante. Você não podia optar por não usar.
 
-La version 0.92.0 ajoute `use_planner` comme paramètre par contexte. Vous pouvez le définir sur des lanes Kanban individuelles, sur des exécutions API et sur des étapes de résolution de workflow. Le planificateur reste actif par défaut, donc les configurations existantes ne changent pas de comportement. Mais vous pouvez maintenant le désactiver là où il ajoute de la latence sans valeur — lanes de récupération simples, chaînes d'outils déterministes, ou tout chemin où le modèle ne bénéficie pas d'une phase de planification explicite.
+Agora `use_planner` é uma flag de configuração explícita. Defina-a por raia em quadros Kanban, passe-a nos parâmetros de execução da API ou alterne-a em passos de solução individuais dentro de um workflow. O padrão permanece `true`, então as configurações existentes continuam se comportando como antes. Mas se você tem uma raia que executa uma sequência fixa de chamadas de ferramenta, pode desabilitar o planner e pular totalmente a etapa de raciocínio. A mudança dá a você controle sobre onde o tempo de raciocínio é gasto, sem quebrar a compatibilidade retroativa.
 
-C'est important parce que la planification a un coût réel en tokens et en temps. Une lane qui récupère un document et le résume n'a pas besoin d'un plan. Une lane qui orchestre cinq outils sur trois cycles de raisonnement, si. Avant, vous payiez la taxe de planification sur les deux. Maintenant, c'est vous qui décidez.
+## Configurações do Desktop que não se escondem
 
-## Les paramètres Desktop deviennent trouvables
+Duas melhorias de qualidade de vida chegaram para usuários do Desktop. Primeiro, a busca de configurações agora indexa a tabela de roteamento modelo-por-papel. Anteriormente, buscar por um nome de modelo ou papel ignorava as entradas de roteamento, forçando você a rolar pela lista inteira para encontrar o mapeamento que queria alterar. A barra de busca agora retorna correspondências de roteamento, para que você possa pular diretamente para a entrada.
 
-La recherche dans les paramètres de l'application Desktop ignorait auparavant la table de routage par rôle de modèle. Vous pouviez chercher « routing » ou un nom de rôle et n'obtenir aucun résultat, même si la table existait dans le panneau des paramètres. Il fallait savoir où faire défiler.
+Segundo, as traduções em português brasileiro para rótulos de roteamento e texto de recibos estavam incorretas. As strings pareciam fragmentos traduzidos por máquina que confundiam a UI. Agora elas são exibidas corretamente em contexto. Novos indicadores de conversa e status de turno do tipo somente-resposta também são exibidos com rótulos mais claros, removendo a ambiguidade sobre se um turno está esperando, transmitindo ou completo.
 
-La recherche indexe désormais la table de routage. Taper un nom de rôle ou « routing » vous amène directement aux contrôles d'affectation. C'est un petit changement en code, mais une vraie réduction de friction pour quiconque gère plusieurs modèles à travers différents rôles.
+## O que fazer agora
 
-La même mise à jour Desktop corrige deux problèmes de localisation. Les libellés de routage et le texte des reçus s'affichent maintenant correctement en portugais brésilien, alors qu'ils retombaient auparavant en anglais ou montraient des chaînes cassées. Les indicateurs de nouvelle conversation et les statuts de tour en mode réponse seule sont aussi plus clairs, éliminant l'ambiguïté sur le fait qu'un tour est encore en cours ou terminé.
+Atualize com `pip install chimera-agent==0.92.0`. Se você executa workflows fora do `serve`, verifique seus recibos de custo — eles agora devem refletir as taxas por modelo do índice OpenRouter. Se você tem raias Kanban ou execuções de API que não precisam de planejamento, adicione `use_planner: false` à configuração delas. Usuários de Desktop no macOS ou Windows devem notar que os instaladores permanecem não assinados e podem disparar um aviso na primeira execução; o aplicativo verifica assinaturas nos pacotes do atualizador após a instalação.
 
-## Que faire maintenant
-
-Mettez à niveau avec `pip install chimera-agent --upgrade` et redémarrez votre application Desktop si vous l'utilisez. Passez en revue vos lanes Kanban et vos exécutions API pour repérer les endroits où la planification ajoute du coût sans bénéfice — vous pouvez maintenant définir `use_planner: false` sur ces contextes. Vérifiez vos reçus de coûts par rapport à la nouvelle tarification publique ; ils devraient correspondre sans ajustement manuel.
-
-Notes de version complètes : [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Notas completas da versão: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
