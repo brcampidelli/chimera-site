@@ -1,35 +1,27 @@
 ---
-title: "Chimera Agent 0.92.0: transparentere Kosten, konfigurierbare Planung"
-date: 2026-11-23
+title: "Chimera Agent 0.92.0: Kosten klar ausgewiesen, Planung konfigurierbar"
+date: 2026-12-03
 category: update
-summary: "Kostenbelege nutzen jetzt öffentliche Preise für Runs außerhalb von serve, der Planer kann pro Lane oder Run deaktiviert werden, und die Desktop-Einstellungssuche findet das Modell-Routing."
+summary: "Version 0.92.0 bringt transparente Kostenbelege, einen konfigurierbaren Planer und Korrekturen für die Desktop-Einstellungen."
 version: "0.92.0"
 ---
 
-## Kostenbelege, die zum tatsächlich aufgerufenen Modell passen
+## Kostenbelege, die man tatsächlich lesen kann
 
-Bisherige Versionen ließen einen oft raten, was ein Run wirklich gekostet hat. Belege hingen von Kontext ab, der nicht immer verfügbar war, und ein Modell, das keinem Katalogeintrag entsprach, konnte auf einen Tarif zurückfallen, der den tatsächlichen Aufruf nicht widerspiegelte. Das erschwerte die Kostenprüfung und den Vergleich von Runs.
+Vor diesem Release ließen Runs außerhalb von `serve` einen oft raten, was ein Request kosten würde. Das System nutzte einen Preisindex, der nicht immer zum aufgerufenen Modell passte. Wenn dein Agent einen bestimmten Model-Slug verwendete, bekamst du unter Umständen einen generischen Tarif angezeigt. Wurde ein strikter Call zu einem Preis zugelassen, konnte der Beleg hinterher einen anderen ausweisen. Das machte es schwer, einen Run nachzuvollziehen oder eine Rechnung zu erklären.
 
-Version 0.92.0 ändert, wie Belege für Runs außerhalb von `serve` erstellt werden. Diese Runs nutzen jetzt den öffentlichen Preisindex von OpenRouter. Exakte Modell-Slugs erhalten eigene Tarife, statt einen breiteren oder ungenaueren Eintrag zu erben. Strikte Aufrufe behalten das bei der Zulassung verwendete Angebot bei, sodass der Beleg den Preis widerspiegelt, der bei der Zulassung des Aufrufs akzeptiert wurde, und nicht eine spätere oder abweichende Schätzung. Der Katalogeintrag `gpt-oss-20b` wurde ebenfalls aktualisiert.
+Version 0.92.0 ändert das. Runs außerhalb von `serve` nutzen jetzt den öffentlichen Preisindex von OpenRouter. Exakte Model-Slugs erhalten ihre eigenen Tarife, sodass der Beleg das tatsächlich verwendete Modell widerspiegelt. Strikte Calls behalten den bei Zulassung gültigen Kostenvoranschlag bei – das heißt, die Zahl, die du vor dem Call gesehen hast, ist dieselbe, die du danach siehst. Der Katalogeintrag `gpt-oss-20b` wurde ebenfalls aktualisiert. Wer kostenbewusste Agents baut, wird damit eine Quelle stiller Abweichungen zwischen Erwartung und tatsächlichen Kosten los.
 
-Für alle, die Agenten außerhalb der Served-Umgebung betreiben, beseitigt dies eine Quelle von Unklarheiten. Sie können einen Beleg ansehen und wissen, dass er aus öffentlichen Preisen stammt, an den spezifischen Modell-Slug gebunden ist und strikte Aufrufe das Angebot bewahren, das die Zulassung bestimmte. Die Änderung beeinflusst nicht, wie Modelle ausgewählt werden. Sie ändert, was der Beleg nach dem Run ausweist.
+## Planung genau dort, wo du sie brauchst
 
-## Planung wird zur Entscheidung pro Run
+Der Planer war bisher ein globales Verhalten. Man konnte ihn nicht für eine Kanban-Lane einschalten und für eine andere ausschalten oder ihn pro API-Run oder Workflow-Solve-Step steuern. Das erzwang einen Kompromiss: entweder Planung überall akzeptieren oder ganz darauf verzichten. Für Agents, die schnelle, deterministische Schritte mit längeren Reasoning-Aufgaben mischen, war das die falsche Form.
 
-Der Planer war bisher ein globales Verhalten. Wenn man für eine Lane, einen API-Run oder einen Workflow-Solve-Schritt die Planung überspringen wollte, gab es keinen direkten Schalter für diesen Kontext. Man akzeptierte entweder die Voreinstellung oder änderte das Verhalten umfassender, als die Aufgabe erforderte.
+Jetzt ist `use_planner` auf Kanban-Lanes, API-Runs und Workflow-Solve-Steps konfigurierbar. Der Planer bleibt standardmäßig aktiv, sodass sich bestehendes Verhalten nur ändert, wenn du explizit abwählst. Das ist wichtig, weil Planung Kosten verursacht. Eine Lane, die nur Daten zwischen Tools verschiebt, braucht nicht denselben Overhead wie eine Lane, die eine mehrschrittige Aufgabe zerlegt. Mit diesem Release kannst du das Planungsverhalten auf die Arbeit abstimmen, nicht auf die gesamte Anwendung.
 
-`use_planner` ist jetzt auf Kanban-Lanes, API-Runs und Workflow-Solve-Schritten konfigurierbar. Der Planer bleibt standardmäßig aktiviert. Dieser Standard ist wichtig: Bestehende Setups behalten ihr aktuelles Verhalten, sofern man nicht explizit abwählt. Die neue Einstellung bietet einen engeren Kontrollpunkt für Fälle, in denen die Planung Latenz oder Schritte hinzufügt, die ein bestimmter Run nicht benötigt.
+## Desktop-Korrekturen, die Reibung reduzieren
 
-Das ist nützlich, wenn eine Lane eine eng umrissene Aufgabe bearbeitet, wenn ein API-Aufrufer weiß, dass die Eingabe bereits für die direkte Ausführung geformt ist, oder wenn ein Solve-Schritt ohne zusätzlichen Planungsdurchlauf fortfahren soll. Das lässt sich jetzt auf Lane-, Run- oder Schritt-Ebene ausdrücken, statt das gesamte System zu ändern.
-
-## Desktop-Einstellungen, die man tatsächlich findet
-
-Die Einstellungssuche zeigte die Routing-Tabelle nach Modell und Rolle nicht an. Wenn man nicht bereits wusste, wo sie sich befindet, konnte man Zeit damit verbringen, sich durch die Oberfläche zu klicken. Das ist behoben: Die Suche findet jetzt die Routing-Tabelle.
-
-Zwei kleinere Desktop-Korrekturen sind enthalten. Routing- und Belegkopien werden jetzt korrekt in brasilianischem Portugiesisch angezeigt. Neue Konversationen und reine Antwort-Züge zeigen zudem einen klareren Status, sodass die Oberfläche mitteilt, was passiert, statt den Zustand unklar zu lassen.
+Die Einstellungssuche findet jetzt die Routing-Tabelle für Model-by-Role. Bisher konnte man wissen, dass die Einstellung existiert, und sie über die Suche trotzdem nicht finden. Das ist behoben. Routing- und Belegtexte werden in brasilianischem Portugiesisch korrekt dargestellt, was in früheren Builds fehlerhaft war. Neue Konversationen und reine Antwort-Runden zeigen einen klareren Status, sodass die UI nicht länger im Unklaren lässt, ob ein Turn gerade läuft oder bereits abgeschlossen ist.
 
 ## Was jetzt zu tun ist
 
-Aktualisieren Sie auf 0.92.0 und prüfen Sie die drei geänderten Bereiche. Wenn Sie Agenten außerhalb von `serve` betreiben, sehen Sie sich einen Beleg an und bestätigen Sie, dass er den erwarteten Modell-Slug und das Zulassungsangebot widerspiegelt. Wenn Sie Lanes oder API-Runs haben, die keine Planung benötigen, setzen Sie `use_planner` auf dieser Ebene auf false und belassen Sie den Standard überall sonst. Wenn Sie Desktop nutzen, durchsuchen Sie die Einstellungen nach der Routing-Tabelle nach Modell und Rolle und überprüfen Sie den Statustext in einer neuen Konversation.
-
-Vollständige Versionshinweise: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Aktualisiere auf 0.92.0 und prüfe die Stellen, an denen Kosten- oder Planungsverhalten für dich relevant sind. Wenn du Agents außerhalb von `serve` ausführst, sieh dir einen Beleg für einen exakten Model-Slug und einen strikten Call an. Wenn du Kanban-Lanes oder API-Runs verwendest, setze `use_planner` dort, wo du ihn brauchst, und belasse den Standard überall sonst. Die vollständigen Release Notes sind hier verlinkt: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
