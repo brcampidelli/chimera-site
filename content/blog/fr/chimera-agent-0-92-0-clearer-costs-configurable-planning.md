@@ -1,35 +1,27 @@
 ---
-title: "Chimera Agent 0.92.0 : des coûts plus clairs, une planification configurable"
-date: 2026-11-23
+title: "Chimera Agent 0.92.0: custos mais claros, planejamento configurável"
+date: 2026-12-03
 category: update
-summary: "Les reçus de coûts utilisent désormais la tarification publique pour les exécutions hors de serve, le planificateur peut être désactivé par lane ou par exécution, et la recherche des paramètres de Desktop trouve le routage des modèles."
+summary: "A versão 0.92.0 traz recibos de custo transparentes, um planejador configurável e correções nas configurações do desktop."
 version: "0.92.0"
 ---
 
-## Des reçus de coûts qui correspondent au modèle que vous avez réellement appelé
+## Recibos de custo que você realmente consegue ler
 
-Les versions précédentes pouvaient vous laisser deviner ce qu'une exécution coûtait vraiment. Les reçus dépendaient d'un contexte qui n'était pas toujours disponible, et un modèle qui ne correspondait à aucune entrée du catalogue pouvait retomber sur un tarif qui ne reflétait pas l'appel que vous aviez fait. Cela rendait difficile l'audit des dépenses ou la comparaison des exécutions.
+Antes desta versão, execuções fora do `serve` podiam deixar você no escuro sobre quanto uma requisição custaria. O sistema dependia de uma tabela de preços que nem sempre correspondia ao modelo que você estava chamando. Se o seu agente usasse um slug de modelo específico, você podia ver uma tarifa genérica. Se uma chamada estrita fosse admitida com um preço, o recibo podia mostrar outro. Isso dificultava auditar uma execução ou justificar uma conta.
 
-La version 0.92.0 change la façon dont les reçus sont construits pour les exécutions hors de `serve`. Ces exécutions utilisent désormais l'index de prix public d'OpenRouter. Les slugs de modèles exacts obtiennent leurs propres tarifs au lieu d'hériter d'une entrée plus large ou moins précise. Les appels stricts conservent le devis utilisé à l'admission, de sorte que le reçu reflète le prix qui a été accepté au moment où l'appel a été admis plutôt qu'une estimation ultérieure ou différente. L'entrée du catalogue `gpt-oss-20b` a également été actualisée.
+A versão 0.92.0 muda isso. Execuções fora do `serve` agora usam a tabela de preços pública do OpenRouter. Slugs de modelo exatos recebem suas próprias tarifas, então o recibo reflete o modelo que você realmente usou. Chamadas estritas mantêm a cotação usada na admissão, o que significa que o número que você viu antes da chamada é o número que você vê depois dela. A entrada do catálogo `gpt-oss-20b` também foi atualizada. Se você estava construindo agentes sensíveis a custo, isso elimina uma fonte de desvio silencioso entre o que você esperava e o que pagou.
 
-Pour quiconque exécute des agents en dehors de l'environnement servi, cela supprime une source d'ambiguïté. Vous pouvez consulter un reçu et savoir qu'il provient de la tarification publique, lié au slug de modèle spécifique, les appels stricts préservant le devis qui a régi l'admission. Ce changement ne modifie pas la façon dont les modèles sont sélectionnés. Il change ce que le reçu rapporte après l'exécution.
+## Planejamento onde você precisa
 
-## La planification devient une décision par exécution
+O planejador era, antes, um comportamento global. Você não podia ligá-lo para uma coluna do Kanban e desligá-lo para outra, nem controlá-lo por execução de API ou etapa de resolução de workflow. Isso forçava uma escolha: aceitar o planejamento em tudo ou evitá-lo completamente. Para agentes que misturam etapas rápidas e determinísticas com tarefas de raciocínio mais longas, esse formato não se encaixava.
 
-Le planificateur était auparavant un comportement global. Si vous vouliez qu'une lane, une exécution API ou une étape de résolution de workflow ignore la planification, il n'existait aucun interrupteur direct pour ce contexte. Soit vous acceptiez le défaut, soit vous modifiiez le comportement plus largement que la tâche ne l'exigeait.
+Agora `use_planner` é configurável em colunas do Kanban, execuções de API e etapas de resolução de workflow. O planejador permanece ativo por padrão, então o comportamento existente não muda a menos que você opte por desativá-lo. Isso é importante porque o planejamento tem um custo. Uma coluna que apenas move dados entre ferramentas não precisa da mesma sobrecarga que uma coluna que decompõe uma tarefa de múltiplas etapas. Com esta versão, você pode adequar o comportamento de planejamento ao trabalho, e não à aplicação inteira.
 
-`use_planner` est désormais configurable sur les lanes Kanban, les exécutions API et les étapes de résolution de workflow. Le planificateur reste activé par défaut. Ce défaut compte : les configurations existantes conservent leur comportement actuel, sauf si vous vous en excluez explicitement. Le nouveau paramètre vous donne un point de contrôle plus fin pour les cas où la planification ajoute de la latence ou des étapes dont une exécution particulière n'a pas besoin.
+## Correções no desktop que reduzem o atrito
 
-C'est utile lorsqu'une lane gère une tâche contrainte, lorsqu'un appelant API sait que l'entrée est déjà formatée pour une exécution directe, ou lorsqu'une étape de résolution doit se poursuivre sans passage de planification supplémentaire. Vous pouvez désormais exprimer cela au niveau de la lane, de l'exécution ou de l'étape, au lieu de modifier tout le système.
+A busca de configurações agora encontra a tabela de roteamento de modelo por função. Antes, você podia saber que a configuração existia e ainda assim não conseguir localizá-la pela busca. Isso está corrigido. O texto de roteamento e recibo é exibido corretamente em português brasileiro, o que estava quebrado em compilações anteriores. Novas conversas e turnos somente de resposta mostram status mais claros, então a interface não deixa mais você na dúvida se um turno está em execução ou finalizado.
 
-## Des paramètres Desktop que vous pouvez réellement trouver
+## O que fazer agora
 
-La recherche des paramètres ne faisait pas remonter la table de routage des modèles par rôle. Si vous ne saviez pas déjà où elle se trouvait, vous pouviez passer du temps à cliquer dans l'interface pour la trouver. C'est corrigé : la recherche trouve désormais la table de routage.
-
-Deux corrections Desktop plus petites sont incluses. Le texte du routage et des reçus s'affiche désormais correctement en portugais brésilien. Les nouvelles conversations et les tours en réponse seule affichent également un statut plus clair, de sorte que l'interface vous indique ce qui se passe au lieu de laisser l'état ambigu.
-
-## Que faire maintenant
-
-Mettez à jour vers la 0.92.0 et vérifiez les trois domaines qui ont changé. Si vous exécutez des agents hors de `serve`, examinez un reçu et confirmez qu'il reflète le slug de modèle et le devis d'admission que vous attendez. Si vous avez des lanes ou des exécutions API qui n'ont pas besoin de planification, définissez `use_planner` sur false à ce niveau et laissez le défaut activé partout ailleurs. Si vous utilisez Desktop, recherchez dans les paramètres la table de routage des modèles par rôle et vérifiez le texte de statut dans une nouvelle conversation.
-
-Notes de version complètes : [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Atualize para a 0.92.0 e verifique os pontos onde o comportamento de custo ou planejamento é relevante para você. Se você executa agentes fora do `serve`, revise um recibo para um slug de modelo exato e uma chamada estrita. Se você usa colunas do Kanban ou execuções de API, defina `use_planner` onde precisar e mantenha o padrão nos demais. As notas de versão completas estão linkadas aqui: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
