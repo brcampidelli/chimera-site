@@ -1,35 +1,27 @@
 ---
-title: "Chimera Agent 0.92.0: コストの透明化と、状況に応じたプランニング"
-date: 2026-11-23
+title: "Chimera Agent 0.92.0: custos mais claros, planejamento configurável"
+date: 2026-12-03
 category: update
-summary: "コストレシートが `serve` 外の実行で公開価格を参照するようになり、プランナーはレーンや実行単位で無効化可能に。Desktopの設定検索ではモデルルーティングを見つけられるようになりました。"
+summary: "A versão 0.92.0 traz recibos de custo transparentes, um planejador configurável e correções nas configurações do desktop."
 version: "0.92.0"
 ---
 
-## 実際に呼び出したモデルに対応するコストレシート
+## Recibos de custo que você consegue de fato ler
 
-これまでのリリースでは、実行の実際のコストを把握しづらい場合がありました。レシートは常に利用可能とは限らないコンテキストに依存しており、カタログエントリに一致しないモデルは、実際の呼び出しを反映しないレートにフォールバックすることがありました。これでは、支出の監査や実行ごとの比較が困難でした。
+Antes desta release, execuções fora do `serve` podiam te deixar no escuro sobre quanto uma requisição custaria. O sistema dependia de uma tabela de preços que nem sempre correspondia ao modelo que você estava chamando. Se seu agente usasse um slug de modelo específico, você podia ver uma tarifa genérica. Se uma chamada strict fosse admitida com um preço, o recibo podia mostrar outro. Isso dificultava auditar uma execução ou explicar uma fatura.
 
-バージョン0.92.0では、`serve` 外での実行に対するレシートの構築方法を変更しました。これらの実行は、OpenRouterの公開価格インデックスを使用するようになります。正確なモデルスラッグは、より広範であいまいなエントリを継承するのではなく、独自のレートを取得します。strict呼び出しは、受け付け時に使用された見積もりを保持するため、レシートは後続の異なる見積もりではなく、呼び出しが受け付けられた時点で承認された価格を反映します。`gpt-oss-20b` カタログエントリも更新されました。
+A versão 0.92.0 muda isso. Execuções fora do `serve` agora usam a tabela de preços pública do OpenRouter. Slugs exatos de modelo recebem suas próprias tarifas, então o recibo reflete o modelo que você realmente usou. Chamadas strict retêm a cotação usada no momento da admissão, o que significa que o número que você viu antes da chamada é o número que você vê depois dela. A entrada de catálogo `gpt-oss-20b` também foi atualizada. Se você estava construindo agentes sensíveis a custo, isso elimina uma fonte de desvio silencioso entre o que você esperava e o que pagou.
 
-サーブ環境外でエージェントを実行している場合、これにより曖昧さの原因が取り除かれます。レシートを見れば、それが公開価格に基づき、特定のモデルスラッグに紐づけられ、strict呼び出しでは受け付け時の見積もりが保持されていることがわかります。この変更はモデルの選択方法を変えるものではありません。実行後にレシートが報告する内容を変えるものです。
+## Planejamento onde você precisa
 
-## プランニングは実行単位の判断に
+O planejador era antes um comportamento global. Você não podia ligá-lo para uma raia do Kanban e desligá-lo para outra, nem controlá-lo por execução de API ou etapa de resolução de workflow. Isso forçava uma escolha: ou aceitar planejamento em tudo ou evitá-lo completamente. Para agentes que misturam etapas rápidas e determinísticas com tarefas de raciocínio mais longas, esse era o encaixe errado.
 
-これまで、プランナーはグローバルな振る舞いでした。レーン、API実行、ワークフローのsolveステップでプランニングをスキップしたい場合、そのコンテキストに直接切り替えるスイッチはありませんでした。デフォルトを受け入れるか、タスクに必要な範囲を超えて広範に動作を変更するしかなかったのです。
+Agora `use_planner` é configurável em raias do Kanban, execuções de API e etapas de resolução de workflow. O planejador permanece ligado por padrão, então o comportamento existente não muda a menos que você opte por desativar. Isso importa porque planejamento tem custo. Uma raia que só move dados entre ferramentas não precisa da mesma sobrecarga que uma raia que decompõe uma tarefa de múltiplas etapas. Com esta release, você pode adequar o comportamento de planejamento ao trabalho, não à aplicação inteira.
 
-`use_planner` が、かんばんレーン、API実行、ワークフローのsolveステップで設定可能になりました。プランナーはデフォルトでオンのままです。このデフォルトは重要です。明示的にオプトアウトしない限り、既存のセットアップは現在の動作を維持します。新しい設定は、プランニングがレイテンシや特定の実行に不要なステップを追加する場合に、より狭い制御ポイントを提供します。
+## Correções no desktop que reduzem atrito
 
-これは、レーンが制約の強いタスクを処理する場合、API呼び出し元が入力が直接実行用に整形済みであることを把握している場合、またはsolveステップが追加のプランニングパスなしで進行すべき場合に役立ちます。システム全体を変更する代わりに、レーン、実行、またはステップレベルでこれを表現できるようになりました。
+A busca de configurações agora encontra a tabela de roteamento de modelo por papel. Antes, você podia saber que a configuração existia e ainda assim não conseguir localizá-la pela busca. Isso foi corrigido. O texto de roteamento e cópia de recibo é exibido corretamente em português brasileiro, o que estava quebrado em builds anteriores. Novas conversas e turnos somente de resposta mostram status mais claro, para que a UI não te deixe mais na dúvida se um turno está rodando ou finalizado.
 
-## 実際に見つけられるDesktop設定
+## O que fazer agora
 
-設定検索は、モデルと役割のルーティングテーブルを表示しませんでした。それがどこにあるか知らなければ、インターフェースをクリックして探し回るのに時間を費やす可能性がありました。これが修正され、検索でルーティングテーブルが見つかるようになりました。
-
-2つの小さなDesktop修正も含まれています。ルーティングとレシートのコピーがブラジルポルトガル語で正しく表示されるようになりました。新しい会話と回答のみのターンでは、より明確なステータスが表示されるため、状態を曖昧にせず、インターフェースが何が起こっているかを伝えます。
-
-## 今やるべきこと
-
-0.92.0にアップデートし、変更された3つの領域を確認してください。`serve` 外でエージェントを実行している場合は、レシートを確認し、期待するモデルスラッグと受け付け時の見積もりが反映されていることを確認してください。プランニングが不要なレーンやAPI実行がある場合は、そのレベルで `use_planner` をfalseに設定し、他の場所ではデフォルトをオンのままにしてください。Desktopを使用している場合は、設定でモデルと役割のルーティングテーブルを検索し、新しい会話でステータステキストを確認してください。
-
-完全なリリースノート: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Atualize para a 0.92.0 e verifique os pontos onde custo ou comportamento de planejamento são relevantes para você. Se você roda agentes fora do `serve`, revise um recibo para um slug de modelo exato e uma chamada strict. Se você usa raias do Kanban ou execuções de API, defina `use_planner` onde precisar e deixe o padrão nos demais. As notas de release completas estão linkadas aqui: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
