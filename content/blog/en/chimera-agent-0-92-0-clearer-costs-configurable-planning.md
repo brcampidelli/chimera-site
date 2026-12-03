@@ -1,35 +1,27 @@
 ---
 title: "Chimera Agent 0.92.0: clearer costs, configurable planning"
-date: 2026-11-23
+date: 2026-12-03
 category: update
-summary: "Cost receipts now use public pricing for runs outside serve, the planner can be disabled per lane or run, and Desktop settings search finds model routing."
+summary: "Version 0.92.0 brings transparent cost receipts, a configurable planner, and desktop settings fixes."
 version: "0.92.0"
 ---
 
-## Cost receipts that match the model you actually called
+## Cost receipts you can actually read
 
-Previous releases could leave you guessing what a run really cost. Receipts depended on context that was not always available, and a model that did not match a catalogue entry could fall back to a rate that did not reflect the call you made. That made it hard to audit spend or compare runs.
+Before this release, runs outside `serve` could leave you guessing about what a request would cost. The system relied on a price index that did not always match the model you were calling. If your agent used a specific model slug, you might see a generic rate. If a strict call was admitted at one price, the receipt could show another. That made it hard to audit a run or explain a bill.
 
-Version 0.92.0 changes how receipts are built for runs outside `serve`. Those runs now use OpenRouter's public price index. Exact model slugs get their own rates instead of inheriting a broader or less precise entry. Strict calls retain the quote used at admission, so the receipt reflects the price that was accepted when the call was admitted rather than a later or different estimate. The `gpt-oss-20b` catalogue entry has also been refreshed.
+Version 0.92.0 changes this. Runs outside `serve` now use OpenRouter's public price index. Exact model slugs get their own rates, so the receipt reflects the model you actually used. Strict calls retain the quote used at admission, which means the number you saw before the call is the number you see after it. The `gpt-oss-20b` catalogue entry has also been refreshed. If you were building cost-sensitive agents, this removes a source of silent drift between what you expected and what you paid.
 
-For anyone running agents outside the served environment, this removes a source of ambiguity. You can look at a receipt and know it came from public pricing, tied to the specific model slug, with strict calls preserving the quote that governed admission. The change does not alter how models are selected. It changes what the receipt reports after the run.
+## Planning where you need it
 
-## Planning becomes a per-run decision
+The planner was previously a global behavior. You could not turn it on for one Kanban lane and off for another, or control it per API run or workflow solve step. That forced a trade-off: either accept planning everywhere or avoid it entirely. For agents that mix quick, deterministic steps with longer reasoning tasks, that was the wrong shape.
 
-The planner was previously a global behavior. If you wanted a lane, an API run, or a workflow solve step to skip planning, there was no direct switch for that context. You either accepted the default or changed behavior more broadly than the task required.
+Now `use_planner` is configurable on Kanban lanes, API runs, and workflow solve steps. The planner stays on by default, so existing behavior does not change unless you opt out. This matters because planning has a cost. A lane that just moves data between tools does not need the same overhead as a lane that decomposes a multi-step task. With this release, you can match the planning behavior to the work, not to the whole application.
 
-`use_planner` is now configurable on Kanban lanes, API runs, and workflow solve steps. The planner remains on by default. That default matters: existing setups keep their current behavior unless you explicitly opt out. The new setting gives you a narrower control point for cases where planning adds latency or steps that a particular run does not need.
+## Desktop fixes that reduce friction
 
-This is useful when a lane handles a constrained task, when an API caller knows the input is already shaped for direct execution, or when a solve step should proceed without an additional planning pass. You can now express that at the lane, run, or step level instead of changing the whole system.
-
-## Desktop settings you can actually find
-
-Settings search did not surface the model-by-role routing table. If you did not already know where it lived, you could spend time clicking through the interface to find it. That is fixed: search now finds the routing table.
-
-Two smaller Desktop fixes are included. Routing and receipt copy now reads correctly in Brazilian Portuguese. New conversations and answer-only turns also show clearer status, so the interface tells you what is happening instead of leaving the state ambiguous.
+Settings search now finds the model-by-role routing table. Before, you could know the setting existed and still fail to locate it through search. That is fixed. Routing and receipt copy reads correctly in Brazilian Portuguese, which was broken in earlier builds. New conversations and answer-only turns show clearer status, so the UI no longer leaves you wondering whether a turn is running or finished.
 
 ## What to do now
 
-Update to 0.92.0 and check the three areas that changed. If you run agents outside `serve`, review a receipt and confirm it reflects the model slug and admission quote you expect. If you have lanes or API runs that do not need planning, set `use_planner` to false at that level and leave the default on everywhere else. If you use Desktop, search Settings for the model-by-role routing table and verify the status text in a new conversation.
-
-Full release notes: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Update to 0.92.0 and check the places where cost or planning behavior matters to you. If you run agents outside `serve`, review a receipt for an exact model slug and a strict call. If you use Kanban lanes or API runs, set `use_planner` where you need it and leave the default elsewhere. The full release notes are linked here: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
