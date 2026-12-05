@@ -1,33 +1,29 @@
 ---
-title: "Chimera Agent 0.92.0: コストの透明性、設定可能なプランニング、そしてより鋭くなった設定検索"
-date: 2026-11-29
+title: "Chimera Agent 0.92.0: Transparência de Custos, Planejamento Configurável e Ajustes Mais Precisos"
+date: 2026-12-05
 category: update
-summary: "実行時のOpenRouterコストが正確になり、プランナーがレーンや実行単位で設定可能に。デスクトップアプリの設定検索ではルーティングテーブルもヒットするように。"
+summary: "Execuções fora do `serve` agora usam o índice público de preços do OpenRouter para recibos de custo mais claros, o planejador é configurável por lane ou execução, e a busca de configurações do Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## コスト追跡の変更点
+## O que muda no rastreamento de custos
 
-0.92.0以前は、`serve` コマンド以外で生成されるコストレシートは、たまたま利用可能だったレートデータに依存していた。つまり、レシートの情報が欠落していたり、古かったり、あるいは誤っていたりする可能性があった。特に、一般的なカタログエントリと一致しない特定のモデルスラグでは顕著だった。特定のファインチューンを施したモデルでエージェントを実行すると、レシートにはベースモデルのレートが表示されるか、何も表示されないことがあった。実行開始時に見積もりを確定させるStrictコールでは、その見積もりが最終的なレシートに反映される保証はなかった。
+Antes da versão 0.92.0, execuções fora do ambiente `serve` tinham relatórios de custo opacos. O sistema dependia de um catálogo estático que não refletia a precificação em tempo real, e slugs exatos de modelos não eram vinculados às suas próprias taxas. Quando uma chamada `strict` era admitida, a cotação usada na admissão era descartada após a execução, então o recibo mostrava um custo genérico que frequentemente não correspondia ao que foi de fato reservado. A entrada `gpt-oss-20b` no catálogo também estava desatualizada, levando a estimativas incorretas para quem usasse esse modelo.
 
-今回のリリースでは、`serve` 以外の実行をOpenRouterの公開価格インデックスに切り替える。正確なモデルスラグは、そのインデックスから直接レートが取得されるようになった。Strictコールが見積もり付きで受け入れられた場合、レシートは再計算ではなく、その見積もりを保持する。`gpt-oss-20b` のカタログエントリも更新され、レートが現在の価格を反映するようになった。これにより、実行終了時に表示される数字は、手動で照合しなくても、プロバイダーが実際に請求した金額と一致するようになる。
+Esta versão migra essas execuções para o índice público de preços do OpenRouter. O índice é consultado em tempo de execução, então o custo no recibo reflete a taxa que estava em vigor quando a chamada foi feita. Slugs exatos de modelo agora obtêm suas próprias taxas em vez de recorrer a uma média da família. Chamadas `strict` retêm a cotação usada na admissão e a exibem no recibo. A entrada do catálogo `gpt-oss-20b` foi atualizada para corresponder à precificação atual. O resultado é um recibo que você consegue conciliar sem precisar cruzar informações com uma página de preços separada.
 
-## プランナーが設定可能になった理由
+## O planejador não está mais sempre ativo
 
-プランナーはこれまで常に有効だった。ほとんどのエージェントワークフローでは理にかなっている。プランナーは次にどのツールを呼び出すかを決定するものであり、これを外すとエージェントは意思決定のステップを失ってしまう。しかし、すべての実行にプランナーが必要なわけではない。単一の決定的なアクションを実行するカンバンレーン、実行順序が既知のAPIコール、ハードコードされたパスを持つワークフローのsolveステップなどは、いずれも不要なプランニングフェーズのレイテンシとトークンコストを支払っていた。
+Até agora, o planejador executava em cada turno e não podia ser desligado. Isso era aceitável para trabalho exploratório, mas adicionava latência e custo de tokens a lanes, execuções de API e passos de resolução de workflow onde um plano era desnecessário ou até contraproducente. Uma lane que executa um único passo determinístico não se beneficia de uma fase de planejamento, e uma execução de API que chama um endpoint conhecido não ganha nada ao gerar um plano antes.
 
-今回から `use_planner` は、カンバンレーン、API実行、ワークフローのsolveステップに付与できる設定となった。デフォルトはオンのままなので、既存の設定が壊れることはない。レーンや実行が何も決定する必要がないと分かっているなら、これをオフにしてプランニングのオーバーヘッドをスキップできる。この変更は外科的だ。フレームワークからプランナーを取り除くのではなく、実際にプランナーの恩恵を受けるエージェントの部分にだけ、そのスコープを限定できるようにしたのである。
+A versão 0.92.0 adiciona uma flag `use_planner`. Ela é aceita em lanes Kanban, execuções de API e passos de resolução de workflow. O planejador permanece ativo por padrão, então as configurações existentes não mudam de comportamento. Quando você define `use_planner: false`, o agente pula totalmente a fase de planejamento e prossegue para a execução. Isso remove a latência e o overhead de tokens da geração de plano para execuções que não precisam dela. A mudança é opcional e tem escopo por lane ou execução, então você pode manter o planejador ativo onde ele ajuda e desabilitá-lo onde não ajuda.
 
-## 隠れないデスクトップ設定
+## Configurações do Desktop mais fáceis de acessar
 
-デスクトップアプリの設定検索は、これまでロール別モデルのルーティングテーブルを見つけられなかった。ルーティングテーブルが設定パネルに表示されているにもかかわらず、ロール名を入力しても検索結果が得られなかった。これは修正された。検索がルーティングテーブルにインデックスされるようになり、再設定したいロールに直接ジャンプできるようになった。
+A busca de configurações no aplicativo Desktop anteriormente ignorava a tabela de roteamento de modelo por papel. Você podia buscar por um nome de modelo e não obter resultado, mesmo que a tabela de roteamento contivesse uma entrada para aquele modelo. Isso dificultava verificar ou alterar qual modelo estava atribuído a um papel sem navegar manualmente pela hierarquia de configurações.
 
-このリリースには、他に2つのデスクトップアプリ修正が含まれている。ルーティングとレシートのコピーがブラジルポルトガル語で正しく表示されるようになった。以前は一部の文字列が英語にフォールバックしたり、レイアウトが崩れたりしていた。新しい会話や応答のみのターンでは、より明確なステータスインジケーターが表示されるようになり、スピナーから推測しなくても、エージェントが思考中なのか、入力を待っているのか、完了したのかが分かるようになった。
+A busca agora indexa a tabela de roteamento. Digitar um nome de modelo ou de papel retorna a entrada de roteamento correspondente. A tabela de roteamento e a cópia do recibo também são lidas corretamente em português brasileiro, corrigindo uma falha de localização que produzia texto ilegível nessa localidade. Novas conversas e turnos somente de resposta mostram indicadores de status mais claros, para que você saiba de relance se um turno ainda está gerando ou se foi concluído.
 
-## 実験的機能の現状
+## O que fazer agora
 
-このサイクルではいくつかの実験が行われたが、いずれもオプトインのままである。Memory extractionは、明示的な抽出モデルオプションと決定論的プレフィルターを得たが、ベンチマークでは決定的な結果が得られなかったため、6,000文字の上限とグローバルモデルがデフォルトのままとなっている。Cronモデルティアでは、合成ジョブでより安価なモデルがテストされ、8件中7件で完全に正確だったが、本番ジョブでは測定されておらず、デフォルトは変更されていない。Lean Designの改良とプロンプト比例性の実験も、デフォルトではオフのままである。これらはいずれも、明示的に有効にしない限り、エージェントの動作に影響を与えない。
-
-## 今すぐやるべきこと
-
-`pip install chimera-agent --upgrade` でアップデートし、次回の `serve` 以外の実行でレシートを確認してほしい。プランニングが不要なカンバンレーンやAPI実行があるなら、その設定に `use_planner: false` を追加しよう。デスクトップユーザーは設定を開き、ロール名で検索してルーティングテーブルが表示されることを確認してほしい。全リリースノートは [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0) にある。
+Atualize com o gerenciador de pacotes que você usou para instalar o Chimera Agent. Se você estiver no Desktop, baixe o novo instalador da página de releases. Os instaladores do Desktop não são assinados e podem solicitar confirmação na primeira execução; o aplicativo verifica assinaturas nos pacotes do atualizador após a instalação. As notas de versão completas estão em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
