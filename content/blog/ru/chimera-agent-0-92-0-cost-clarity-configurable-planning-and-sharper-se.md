@@ -1,33 +1,29 @@
 ---
-title: "Chimera Agent 0.92.0: прозрачность затрат, настраиваемое планирование и более точные настройки"
-date: 2026-11-29
+title: "Chimera Agent 0.92.0: Transparência de custos, planejamento configurável e ajustes mais acessíveis"
+date: 2026-12-05
 category: update
-summary: "Теперь запуски получают точную стоимость через OpenRouter, планировщик настраивается для каждой линии или запуска, а поиск в настройках Desktop находит таблицу маршрутизации."
+summary: "Execuções fora do `serve` agora usam a tabela de preços pública do OpenRouter para recibos de custo mais claros, o planejador é configurável por trilha ou execução, e a busca de configurações do Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## Что изменилось в учёте затрат
+## O que muda no rastreamento de custos
 
-До версии 0.92.0 квитанции о расходах вне команды `serve` опирались на те данные о тарифах, которые были доступны в данный момент. Это означало, что квитанции могли отсутствовать, быть устаревшими или неверными — особенно для точных идентификаторов моделей, не совпадающих с общей записью в каталоге. Если вы запускали агента с конкретным файнтюном, в квитанции мог отобразиться тариф базовой модели или ничего. Для строгих вызовов, фиксирующих цену на этапе допуска, не было гарантии, что эта цена доживёт до финальной квитанции.
+Antes da 0.92.0, execuções fora do ambiente `serve` tinham relatórios de custo opacos. O sistema dependia de um catálogo estático que não refletia a precificação em tempo real, e slugs exatos de modelo não eram casados com suas próprias taxas. Quando uma chamada estrita era admitida, a cotação usada na admissão era descartada após a execução, então o recibo mostrava um custo genérico que frequentemente não correspondia ao que foi de fato reservado. A entrada `gpt-oss-20b` no catálogo também estava desatualizada, levando a estimativas incorretas para quem usasse esse modelo.
 
-Этот релиз переводит запуски вне `serve` на публичный индекс цен OpenRouter. Точные идентификаторы моделей теперь получают собственные тарифы напрямую из этого индекса. Когда строгий вызов допускается с зафиксированной ценой, квитанция сохраняет её, а не пересчитывает заново. Запись в каталоге `gpt-oss-20b` также обновлена, так что её тарифы отражают текущее ценообразование. В результате цифра, которую вы видите в конце запуска, соответствует тому, что фактически выставил провайдер, без ручной сверки.
+Esta versão migra essas execuções para a tabela de preços pública do OpenRouter. A tabela é consultada em tempo de execução, então o custo no recibo reflete a taxa que estava em vigor quando a chamada foi feita. Slugs exatos de modelo agora recebem suas próprias taxas em vez de cair para uma média da família. Chamadas estritas retêm a cotação usada na admissão e a exibem no recibo. A entrada do catálogo `gpt-oss-20b` foi atualizada para corresponder à precificação atual. O resultado é um recibo que você consegue conciliar sem precisar cruzar com uma página de preços separada.
 
-## Почему планировщик стал настраиваемым
+## O planejador não está mais sempre ativo
 
-Планировщик был включён всегда. Для большинства рабочих процессов агента это имело смысл — планировщик решает, какой инструмент вызвать следующим, и его удаление оставило бы агента без этапа принятия решений. Но не каждому запуску нужен планировщик. Канбан-линия, выполняющая одно детерминированное действие, API-вызов с заранее известной последовательностью или шаг решения воркфлоу с жёстко заданным путём — все они платили задержкой и стоимостью токенов за фазу планирования, которую не использовали.
+Até agora, o planejador executava em cada turno e não podia ser desligado. Isso era aceitável para trabalho exploratório, mas adicionava latência e custo de tokens a trilhas, execuções de API e passos de resolução de workflow onde um plano era desnecessário ou até contraproducente. Uma trilha que executa um único passo determinístico não se beneficia de uma fase de planejamento, e uma execução de API que chama um endpoint conhecido não ganha nada gerando um plano antes.
 
-Теперь `use_planner` — это настройка, которую можно прикрепить к канбан-линиям, API-запускам и шагам решения воркфлоу. По умолчанию она включена, так что существующие конфигурации не ломаются. Когда вы знаете, что линии или запуску не нужно ничего решать, вы отключаете её и пропускаете накладные расходы на планирование. Изменение точечное: оно не убирает планировщик из фреймворка, а просто позволяет ограничить его применение теми частями агента, которым это действительно выгодно.
+A versão 0.92.0 adiciona uma flag `use_planner`. Ela é aceita em trilhas Kanban, execuções de API e passos de resolução de workflow. O planejador permanece ativo por padrão, então configurações existentes não mudam de comportamento. Quando você define `use_planner: false`, o agente pula totalmente a fase de planejamento e segue para a execução. Isso remove a latência e o overhead de tokens da geração de plano para execuções que não precisam dela. A mudança é opcional e tem escopo por trilha ou execução, então você pode manter o planejador ativo onde ele ajuda e desabilitá-lo onde não ajuda.
 
-## Настройки Desktop, которые больше не прячутся
+## Configurações do Desktop mais fáceis de acessar
 
-Поиск по настройкам в Desktop-приложении раньше не находил таблицу маршрутизации по ролям моделей. Можно было ввести название роли и не получить результатов, хотя таблица маршрутизации находилась прямо в панели настроек. Это исправлено. Теперь поиск индексирует таблицу маршрутизации, так что вы можете сразу перейти к роли, которую нужно перенастроить.
+A busca de configurações no aplicativo Desktop anteriormente ignorava a tabela de roteamento de modelos por papel. Você podia buscar por um nome de modelo e não obter resultado, mesmo que a tabela de roteamento contivesse uma entrada para aquele modelo. Isso dificultava verificar ou alterar qual modelo estava atribuído a um papel sem navegar manualmente pela hierarquia de configurações.
 
-В этом релизе также два других исправления для Desktop. Маршрутизация и копирование квитанций корректно читаются на бразильском португальском — раньше некоторые строки откатывались к английскому или ломали вёрстку. Новые диалоги и ходы только с ответом теперь показывают более чёткие индикаторы состояния, так что вы знаете, думает ли агент, ждёт ввода или завершил работу, не гадая по спиннеру.
+A busca agora indexa a tabela de roteamento. Digitar um nome de modelo ou de papel retorna a entrada de roteamento correspondente. A tabela de roteamento e a cópia do recibo também são lidas corretamente em português brasileiro, corrigindo uma falha de localização que produzia texto ilegível nessa localidade. Novas conversas e turnos somente de resposta mostram indicadores de status mais claros, para que você saiba de relance se um turno ainda está gerando ou se foi concluído.
 
-## Что остаётся экспериментальным
+## O que fazer agora
 
-В этом цикле проводилось несколько экспериментов, и все они остаются опциональными. Извлечение памяти получило явную опцию модели извлечения и детерминированный предварительный фильтр, но бенчмарк не дал однозначных результатов, поэтому ограничение в 6000 символов и глобальная модель остаются по умолчанию. Уровни cron-моделей тестировали более дешёвую модель на синтетических задачах — она была полностью корректна в семи из восьми случаев, — но производственные задачи не измерялись, и значения по умолчанию не изменились. Эксперименты по облегчённому уточнению Design и пропорциональности промптов также остаются выключенными по умолчанию. Ничто из этого не меняет работу вашего агента, пока вы явно не включите эти функции.
-
-## Что делать сейчас
-
-Обновитесь с помощью `pip install chimera-agent --upgrade` и проверьте квитанции при следующем запуске вне `serve`. Если у вас есть канбан-линии или API-запуски, которым не нужно планирование, добавьте `use_planner: false` в их конфигурацию. Пользователям Desktop следует открыть настройки и выполнить поиск по названию роли, чтобы убедиться, что таблица маршрутизации отображается. Полные заметки о релизе — по ссылке [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Atualize com o gerenciador de pacotes que você usou para instalar o Chimera Agent. Se você estiver no Desktop, baixe o novo instalador da página de releases. Os instaladores do Desktop não são assinados e podem solicitar confirmação na primeira execução; o aplicativo verifica assinaturas nos pacotes do atualizador após a instalação. As notas de versão completas estão em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
