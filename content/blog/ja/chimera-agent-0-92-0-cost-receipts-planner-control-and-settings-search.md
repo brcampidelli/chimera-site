@@ -1,35 +1,37 @@
 ---
-title: "Chimera Agent 0.92.0: コスト明細、プランナー制御、設定検索"
-date: 2026-12-04
+title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
+date: 2026-12-07
 category: update
-summary: "serve外部の実行でもモデルごとの正確なコストが表示されるようになり、プランナーはレーンやAPI呼び出し単位で無効化可能に。デスクトップ版の設定検索ではルーティングテーブルも見つかるようになりました。"
+summary: "Recibos de custo mais claros usando o índice público de preços do OpenRouter, planner configurável por lane ou execução, e configurações do Desktop encontráveis com strings de locale corrigidas."
 version: "0.92.0"
 ---
 
-## コスト追跡の変更点
+## O que realmente mudou para quem constrói agentes
 
-0.92.0より前は、`serve` 外部で実行された処理のコスト明細は静的なレート表に依存しており、実際の価格と乖離していました。テーブルに存在しない特定のモデルスラッグを使うと、明細には汎用のフォールバックレートか、何も表示されませんでした。Strict admissionの呼び出しでは見積もりが記録されていても明細に反映されず、実際に何が課金されたか検証できませんでした。
+Três coisas nesta versão eliminam atritos que eram fáceis de ignorar até custarem tempo ou dinheiro.
 
-今回のリリースでは、これらの実行をOpenRouterの公開価格インデックスに切り替えます。正確なモデルスラッグは、ファミリー平均を継承するのではなく、固有のレートに解決されるようになります。Strict admission経由の呼び出しでは、明細はadmission時に使用された見積もりを保持します。事後的な推定ではなく、システムが下した判断と一致する明細行が得られます。`gpt-oss-20b` のカタログエントリも更新され、このモデルファミリーは現在の価格を報告するようになりました。
+Primeiro, os recibos de custo deixaram de ser uma caixa-preta. Antes da 0.92.0, execuções fora do `serve` dependiam de uma tabela de preços embutida que ficava defasada dos valores reais. Era difícil conciliar um recibo com as taxas atuais do provedor, e chamadas com admissão estrita não preservavam a cotação exata usada no momento da decisão. Agora o framework consulta o índice público de preços do OpenRouter. Slugs exatos de modelo recebem suas próprias taxas em vez de dependerem de um match fuzzy. Chamadas estritas mantêm a cotação que estava em vigor quando a chamada foi admitida, então o recibo corresponde à decisão. A entrada do catálogo `gpt-oss-20b` também foi atualizada. Se você estava sobrescrevendo a lógica de custo para obter um faturamento preciso em pipelines multi-modelo, essa sobrescrita agora é desnecessária.
 
-この変更は、バッチ評価や単発スクリプト、CIパイプラインなど、serveされたパス外でエージェントを実行する場合に重要です。別の価格表と突き合わせることなく、プロバイダーが請求する内容を明細が反映していると信頼できるようになります。
+Segundo, o planner é configurável onde importa. Antes, `use_planner` era uma chave global. Se você quisesse planejamento em uma lane Kanban específica, mas não em outra, ou em uma execução de API, mas não na seguinte, precisava encapsular as chamadas com lógica condicional fora do framework. Isso quebrava a forma declarativa das definições de lanes e execuções. Agora `use_planner` é uma propriedade que você define diretamente em uma lane Kanban, uma execução de API ou um passo de resolução de workflow. O padrão permanece ligado, então os pipelines existentes não mudam de comportamento. A diferença é que você pode desligá-lo por lane para passos rápidos e determinísticos sem afetar lanes que precisam da sobrecarga de raciocínio do planner.
 
-## プランナー制御を実行設定の場所へ
+Terceiro, as configurações do Desktop estão encontráveis e legíveis. A tabela de roteamento modelo-por-função já existia, mas era invisível para a busca de configurações. Se você lembrasse que ela existia, conseguia navegar até ela. Se não lembrasse, assumia que a funcionalidade estava ausente. A busca de configurações agora a exibe. Separadamente, os rótulos de roteamento e o texto dos recibos eram renderizados incorretamente em português brasileiro, e as strings de status de turno para nova-conversa e somente-resposta estavam ambíguas. Essas strings foram corrigidas. A mudança é pequena, mas strings de locale incorretas em uma UI de roteamento causam configurações erradas que são difíceis de depurar porque parecem intencionais.
 
-プランナーは常にオンでした。特定のカンバンレーンやAPI送信の実行、ワークフローのsolveステップでオフにすることはできませんでした。LLMの計画パスから利益を得ない決定論的なツールチェーンがレーンに含まれている場合でも、計画用のトークンに対して料金を支払っていました。事前に構造化されたタスクでAPIを呼び出した場合でも、プランナーは実行されていました。
+## O que os experimentos nos dizem (e o que não dizem)
 
-バージョン0.92.0では、レーン、API実行、solveステップの設定フィールドとして `use_planner` が追加されました。`false` に設定すると、そのスコープではプランナーがスキップされます。デフォルトは `true` のままなので、既存のセットアップの動作は変わりません。このフィールドはスコープ化されており、レーンが計画を無効にしても、それを所有するワークフローは他のステップで計画を有効にし続けることができます。API呼び出しはレーンのデフォルトを上書きできます。
+Três experimentos chegaram, e todos os três permanecem opcionais com os padrões inalterados. Esse é o ponto principal.
 
-これはコストとレイテンシーの調整弁です。自身のコードがすでにタスクを構造化している場合は計画を無効にしてください。エージェントが曖昧な指示を分解する必要がある場合はオンのままにしてください。制御はフレームワークではなく、あなたの手に委ねられました。
+A extração de memória ganhou um modelo de extração explícito e um pré-filtro determinístico, ambos opcionais. O benchmark foi inconclusivo, então o limite de 6.000 caracteres e o modelo global permanecem. Se você executa extração em contextos longos, agora pode designar um modelo separado para essa etapa e habilitar o pré-filtro para reduzir o ruído antes da extração. Se isso ajuda ou não a sua carga de trabalho específica, não foi medido.
 
-## デスクトップ設定の検索性向上
+Os tiers de modelo do Cron foram testados em jobs sintéticos. O tier mais barato foi totalmente correto em sete de oito casos. O benchmark não abordou cargas de trabalho de produção, então os padrões permanecem inalterados. Se você executa pipelines de cron onde o custo é dominante e pode tolerar o perfil de erro observado nos testes sintéticos, o tier mais barato está disponível. Você precisa optar por ele.
 
-設定検索はこれまで一般設定をインデックスしていましたが、モデルとロールのルーティングテーブルをスキップしていました。テーブルの存在を覚えていれば、設定パネルをスクロールして見つける必要がありました。覚えていなければ、まったく見つけられなかったかもしれません。ブラジルポルトガル語のユーザーは、ルーティングと明細コピー画面でラベル表示が壊れる問題にも直面していました。
+Os experimentos de refinamento de design e proporcionalidade de prompt permanecem desligados por padrão. Nenhuma nova afirmação é feita sobre eles.
 
-検索でモデル名やロールを入力すると、ルーティングテーブルが返されるようになりました。ルーティングインターフェースと明細コピーはブラジルポルトガル語で正しく表示されます。新しい会話インジケーターと応答のみのターンステータスメッセージがより明確になり、単一応答ターン中にエージェントが何をしているか把握しやすくなりました。
+## O que fazer agora
 
-## 次に行うこと
+Se você executa fora do `serve`, verifique seu próximo recibo. Os itens de linha devem corresponder às taxas públicas do OpenRouter para o slug exato do modelo que você chamou. Se você usa admissão estrita, a cotação no recibo é a que foi usada.
 
-`pip install chimera-agent==0.92.0` でアップグレードしてください。`serve` 外部でエージェントを実行している場合は、次の明細でモデルごとの行項目を確認してください。計画が不要なレーンやAPI呼び出しがある場合は、それらの設定に `use_planner: false` を追加してください。macOSまたはWindowsのデスクトップユーザーは、インストーラーが未署名のままであり、初回起動時に警告がトリガーされる可能性があることに注意してください。その後、アプリはアップデーターバンドルの署名を検証します。
+Se você tem lanes que não precisam de planejamento, defina `use_planner: false` nessas lanes. A sobrecarga do planner desaparece para esses passos sem afetar o resto do pipeline.
 
-全リリースノート: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Se você usa o Desktop em português brasileiro, a tabela de roteamento e os recibos agora são exibidos corretamente. Busque pela tabela de roteamento modelo-por-função na barra de busca de configurações em vez de navegar até ela.
+
+Notas de lançamento com a lista completa de mudanças: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
