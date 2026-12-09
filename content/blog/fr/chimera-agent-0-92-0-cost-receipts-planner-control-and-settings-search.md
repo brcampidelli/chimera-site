@@ -1,37 +1,35 @@
 ---
 title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
-date: 2026-12-07
+date: 2026-12-09
 category: update
-summary: "Recibos de custo mais claros usando o índice público de preços do OpenRouter, planner configurável por raia ou execução, e configurações do Desktop localizáveis com strings de localidade corrigidas."
+summary: "Execuções fora do serve agora usam a precificação em tempo real do OpenRouter para recibos de custo, o planner é configurável por execução e a busca de configurações do Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## O que realmente mudou para quem constrói agentes
+## O que muda nos recibos de custo
 
-Três coisas nesta versão eliminam atritos que eram fáceis de ignorar até custarem tempo ou dinheiro.
+Antes da 0.92.0, o rastreamento de custo para execuções fora do `serve` dependia de um catálogo estático que ficava defasado em relação à precificação real dos provedores. O recibo exibido após uma execução podia estar errado — às vezes por uma margem pequena, outras vezes o suficiente para tornar o planejamento de capacidade não confiável. O sistema não tinha como saber que um provedor alterou as tarifas no dia anterior.
 
-Primeiro, os recibos de custo deixaram de ser uma caixa-preta. Antes da 0.92.0, execuções fora do `serve` dependiam de uma tabela de tarifas embutida que se distanciava dos preços reais. Era difícil conciliar um recibo com as tarifas atuais do provedor, e chamadas com admissão restrita não preservavam a cotação exata usada no momento da decisão. Agora o framework consulta o índice público de preços do OpenRouter. Slugs exatos de modelo recebem suas próprias tarifas em vez de dependerem de uma correspondência aproximada. Chamadas restritas mantêm a cotação que estava em vigor quando a chamada foi admitida, então o recibo corresponde à decisão. A entrada de catálogo `gpt-oss-20b` também foi atualizada. Se você estava sobrescrevendo a lógica de custo para obter um faturamento preciso em pipelines multi-modelo, essa sobrescrita agora é desnecessária.
+Esta versão conecta essas execuções ao índice público de preços do OpenRouter. Quando você usa um slug exato de modelo, o recibo agora reflete a tarifa daquele modelo específico no momento da chamada. Chamadas estritas — aquelas em que você fixou um provedor ou configuração específica — preservam a cotação que estava ativa quando a execução foi admitida. Você recebe um recibo que corresponde ao que o provedor realmente cobrou, não ao que o catálogo achava que deveria cobrar.
 
-Segundo, o planner é configurável onde importa. Anteriormente, `use_planner` era uma chave global. Se você quisesse planejamento em uma raia Kanban específica, mas não em outra, ou em uma execução de API, mas não na seguinte, precisava encapsular chamadas com lógica condicional fora do framework. Isso quebrava a forma declarativa das definições de raia e execução. Agora `use_planner` é uma propriedade que você define diretamente em uma raia Kanban, uma execução de API ou um passo `solve` de workflow. O padrão permanece ativo, então pipelines existentes não mudam de comportamento. A diferença é que você pode desativá-lo por raia para passos rápidos e determinísticos sem afetar raias que precisam da sobrecarga de raciocínio do planner.
+A entrada de catálogo `gpt-oss-20b` também foi atualizada. Se você estava usando essa entrada e notou discrepâncias, elas devem ter desaparecido.
 
-Terceiro, as configurações do Desktop estão localizáveis e legíveis. A tabela de roteamento modelo-por-função já existia, mas estava invisível para a busca de configurações. Se você lembrasse que ela existia, conseguia navegar até ela. Se não, assumia que a funcionalidade estava ausente. A busca de configurações agora a exibe. Separadamente, rótulos de roteamento e a cópia do recibo eram renderizados incorretamente em português brasileiro, e as strings de status de turno para nova-conversa e somente-resposta estavam ambíguas. Essas strings foram corrigidas. A mudança é pequena, mas strings de localidade incorretas em uma UI de roteamento causam configurações erradas que são difíceis de depurar porque parecem intencionais.
+## O planner não está mais sempre ativo
 
-## O que os experimentos nos dizem (e o que não dizem)
+O planner era um padrão global sem interruptor de desligamento. Se você executasse uma etapa de resolução de workflow, uma raia Kanban ou uma chamada de API, o planner era ativado quer você quisesse ou não. Para pipelines determinísticos, onde o planejamento adiciona latência sem melhorar o resultado, esse era um atrito que você não conseguia remover.
 
-Três experimentos chegaram, e todos os três permanecem opcionais com padrões inalterados. Esse é o ponto principal.
+Agora você pode definir `use_planner` em raias Kanban, execuções de API e etapas de resolução de workflow. O padrão permanece ligado — o comportamento existente não muda a menos que você opte por desativar. Mas quando você tem uma raia que executa uma sequência conhecida de chamadas de ferramenta, ou uma etapa de resolução onde o caminho já está claro, você pode desabilitar o planejamento e eliminar a sobrecarga.
 
-A extração de memória ganhou um modelo de extração explícito e um pré-filtro determinístico, ambos opcionais. O benchmark foi inconclusivo, então o limite de 6.000 caracteres e o modelo global permanecem. Se você executa extração em contextos longos, agora pode designar um modelo separado para esse passo e ativar o pré-filtro para reduzir ruídos antes da extração. Se isso ajuda sua carga de trabalho específica, não foi medido.
+Isso é mais relevante em pipelines de produção onde a latência faz parte de um objetivo de nível de serviço. O planejamento pode adicionar segundos a uma execução. Se esses segundos não trazem um resultado melhor, agora você tem o controle para removê-los.
 
-Os tiers de modelo Cron foram testados em tarefas sintéticas. O tier mais barato foi totalmente correto em sete de oito. O benchmark não abordou cargas de trabalho de produção, então os padrões permanecem inalterados. Se você executa pipelines cron onde o custo é dominante e pode tolerar o perfil de erro visto nos testes sintéticos, o tier mais barato está disponível. Você precisa optar por ele.
+## Configurações do Desktop que são realmente encontráveis
 
-Os experimentos de refinamento de design e proporcionalidade de prompt permanecem desativados por padrão. Nenhuma nova afirmação é feita sobre eles.
+A tabela de roteamento de modelo por função existia nas configurações, mas não aparecia nos resultados de busca. Você precisava saber onde ela estava e navegar até ela manualmente. Se quisesse verificar qual modelo lida com sumarização versus seleção de ferramentas, você rolava por uma lista plana de entradas de configuração.
+
+A busca de configurações agora indexa a tabela de roteamento. Digite "routing" ou o nome de uma função, e a tabela aparece. A mesma atualização corrige a cópia de roteamento e recibos em português brasileiro, onde os rótulos estavam quebrados anteriormente. Novas conversas e turnos somente de resposta também mostram indicadores de status mais claros, para que você saiba se um turno ainda está em streaming ou já foi concluído, sem precisar adivinhar.
 
 ## O que fazer agora
 
-Se você executa fora do `serve`, verifique seu próximo recibo. Os itens de linha devem corresponder às tarifas públicas do OpenRouter para o slug exato do modelo que você chamou. Se você usa admissão restrita, a cotação no recibo é a que foi usada.
+Atualize com `pip install chimera-agent --upgrade` e reinicie quaisquer instâncias do `serve` em execução. Se você usa o Desktop, baixe o instalador mais recente da página de releases. O instalador não é assinado e pode acionar um aviso na primeira execução; o aplicativo verifica assinaturas nos pacotes do atualizador depois disso.
 
-Se você tem raias que não precisam de planejamento, defina `use_planner: false` nessas raias. A sobrecarga do planner desaparece para esses passos sem afetar o resto do pipeline.
-
-Se você usa o Desktop em português brasileiro, a tabela de roteamento e os recibos agora são exibidos corretamente. Busque pela tabela de roteamento modelo-por-função na barra de busca de configurações em vez de navegar até ela.
-
-Notas de lançamento com a lista completa de mudanças: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Notas de versão completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
