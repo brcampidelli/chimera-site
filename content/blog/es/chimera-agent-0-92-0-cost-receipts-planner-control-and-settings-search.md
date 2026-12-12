@@ -1,35 +1,41 @@
 ---
 title: "Chimera Agent 0.92.0: Recibos de costo, control del planner y búsqueda en configuración"
-date: 2026-12-09
+date: 2026-12-12
 category: update
-summary: "Las ejecuciones fuera de serve ahora usan precios en tiempo real de OpenRouter para los recibos de costo, el planner se puede configurar por ejecución y la búsqueda en la configuración de Desktop encuentra la tabla de enrutamiento."
+summary: "Los recibos de costo ahora usan el índice de precios en vivo de OpenRouter para tarifas exactas por modelo. El planner se configura por carril, ejecución de API o paso de solve. La búsqueda en configuración de escritorio encuentra la tabla de enrutamiento."
 version: "0.92.0"
 ---
 
-## Qué cambia en los recibos de costo
+## Qué cambia en el seguimiento de costos
 
-Antes de la 0.92.0, el seguimiento de costos para ejecuciones fuera de `serve` dependía de un catálogo estático que se desfasaba de los precios reales de los proveedores. El recibo que veías después de una ejecución podía estar mal—a veces por poco, otras lo suficiente como para que la planificación de capacidad no fuera confiable. El sistema no tenía forma de saber que un proveedor cambió sus tarifas ayer.
+Antes de la 0.92.0, los recibos de costo fuera de `serve` dependían de un catálogo estático que se desfasaba de los precios reales. Si ejecutabas un modelo con un slug exacto —digamos, una cuantización o variante de proveedor específica— el recibo solía mostrar la tarifa genérica de la familia o, peor aún, una línea de costo cero que inutilizaba el seguimiento de gastos. Las llamadas de admisión estrictas registraban lo que el router adivinaba, no lo que realmente se cotizaba al momento de admitir la llamada.
 
-Esta versión conecta esas ejecuciones al índice público de precios de OpenRouter. Cuando usas un slug de modelo exacto, el recibo ahora refleja la tarifa de ese modelo específico al momento de la llamada. Las llamadas estrictas—aquellas donde fijaste un proveedor o configuración particular—conservan la cotización que estaba activa cuando se admitió la ejecución. Obtienes un recibo que coincide con lo que el proveedor realmente cobró, no con lo que el catálogo creía que debía cobrar.
+Esta versión migra al índice público de precios de OpenRouter para ejecuciones fuera de `serve`. Los slugs exactos de modelo ahora se resuelven a sus propias tarifas en lugar de retroceder a un valor por defecto de la familia. Las llamadas estrictas capturan la cotización usada en la admisión, así que el recibo coincide con la decisión que tomó el router. La entrada del catálogo `gpt-oss-20b` también se actualizó para reflejar los precios actuales. Si auditas costos por ejecución o facturas a usuarios internos, las cifras ahora cuadran con lo que OpenRouter realmente cobró.
 
-La entrada de catálogo `gpt-oss-20b` también se actualizó. Si estabas usando esa entrada y notabas discrepancias, deberían haber desaparecido.
+El cambio importa porque los recibos de costo son el único rastro documental para ejecuciones fuera de serve. Cuando los recibos estaban mal, depurar un exceso de presupuesto implicaba cruzar referencias manualmente con el panel de OpenRouter. Ahora el recibo es la fuente de verdad.
 
-## El planner ya no está siempre activo
+## El control del planner sale del flag global
 
-El planner era un valor predeterminado global sin interruptor de apagado. Si ejecutabas un paso solve de workflow, un carril Kanban o una llamada API, el planner se activaba lo quisieras o no. Para pipelines deterministas donde la planificación añade latencia sin mejorar el resultado, esto era una fricción que no podías eliminar.
+El planner era un interruptor binario global: encendido para todo, o apagado para todo. Eso funcionaba para experimentos tempranos, pero se rompió cuando los equipos empezaron a ejecutar cargas de trabajo heterogéneas. Un carril Kanban que procesa JSON estructurado no necesita un planner; un paso de solve que maneja lenguaje natural ambiguo sí. Forzar la misma configuración en ambos significaba o gastar tokens en tareas triviales o fallar al planear las complejas.
 
-Ahora puedes establecer `use_planner` en carriles Kanban, ejecuciones de API y pasos solve de workflow. El valor predeterminado sigue siendo activado—el comportamiento existente no cambia a menos que lo desactives explícitamente. Pero cuando tienes un carril que ejecuta una secuencia conocida de llamadas a herramientas, o un paso solve donde el camino ya está claro, puedes deshabilitar la planificación y saltarte ese costo adicional.
+La versión 0.92.0 hace que `use_planner` sea configurable por carril Kanban, por ejecución de API y por paso de solve de workflow. El planner permanece encendido por defecto, así que los workflows existentes no cambian su comportamiento. Lo desactivas donde estorba. La configuración vive junto a las demás opciones por carril y por paso, no en un toggle separado enterrado en otra pantalla.
 
-Esto es más relevante en pipelines de producción donde la latencia es parte de un objetivo de nivel de servicio. La planificación puede añadir segundos a una ejecución. Si esos segundos no te dan un mejor resultado, ahora tienes el control para eliminarlos.
+Es un cambio acotado con un efecto amplio. Los equipos que ejecutan cargas mixtas ahora pueden silenciar el planner en carriles deterministas sin perderlo en pasos que requieren razonamiento intenso. La superficie de la API acepta el flag directamente, así que las ejecuciones automatizadas no necesitan un perfil de configuración separado solo para deshabilitar la planificación.
 
-## Configuración de Desktop que ahora sí se encuentra
+## Configuración de escritorio que realmente se encuentra
 
-La tabla de enrutamiento de modelo por rol existía en la configuración pero no aparecía en los resultados de búsqueda. Tenías que saber dónde estaba y navegar manualmente hasta ella. Si querías verificar qué modelo maneja la summarización versus la selección de herramientas, tenías que desplazarte por una lista plana de entradas de configuración.
+La tabla de enrutamiento por rol de modelo existía antes de la 0.92.0, pero la búsqueda de configuración no la indexaba. Tenías que saber dónde vivía y hacer clic a través de tres niveles de paneles anidados. Los nuevos usuarios asumían que la funcionalidad no existía; los experimentados se guardaban el panel en marcadores. El índice de búsqueda ahora incluye la tabla de enrutamiento, así que escribir "routing" o el nombre de un rol la muestra directamente.
 
-La búsqueda de configuración ahora indexa la tabla de enrutamiento. Escribe "routing" o el nombre de un rol, y la tabla aparece. La misma actualización corrige la copia de enrutamiento y recibos en portugués brasileño, donde las etiquetas estaban rotas. Las conversaciones nuevas y los turnos de solo respuesta también muestran indicadores de estado más claros, para que puedas saber si un turno sigue transmitiendo o ya se completó sin tener que adivinar.
+Dos correcciones de localización se incluyen en la misma actualización. Los textos de enrutamiento y recibos ahora se leen correctamente en portugués brasileño, donde cadenas truncadas rompían previamente el layout. Los indicadores de nueva conversación y el estado de turno de solo respuesta también son más claros —la UI ya no reutiliza el mismo spinner para estados que significan cosas distintas.
+
+## Funcionalidades experimentales: qué es opt-in y qué no cambia
+
+Varios experimentos aterrizaron detrás de feature flags, y ninguno cambia los valores por defecto. La extracción de memoria ahora acepta un modelo de extracción explícito y un prefiltro determinista, ambos opt-in. El benchmark no fue concluyente, así que el límite de 6.000 caracteres y el modelo global siguen siendo los predeterminados. Un tier de modelo cron más barato fue completamente correcto en siete de ocho trabajos sintéticos, pero el benchmark no midió cargas de producción; los valores por defecto no cambian. Los experimentos de refinamiento ligero de Design y proporcionalidad de prompts también permanecen desactivados por defecto.
+
+Están disponibles si quieres probarlos, pero nada se mueve bajo los workflows existentes.
 
 ## Qué hacer ahora
 
-Actualiza con `pip install chimera-agent --upgrade` y reinicia cualquier instancia de `serve` en ejecución. Si usas Desktop, descarga el instalador más reciente de la página de releases. El instalador no está firmado y puede mostrar un aviso en el primer lanzamiento; la aplicación verifica las firmas en los paquetes del actualizador después de eso.
+Actualiza con `pip install chimera-agent==0.92.0`. Si haces seguimiento de costos fuera de `serve`, revisa algunos recibos contra el panel de OpenRouter para confirmar que el nuevo índice de precios coincide con tus slugs de modelo. Para deshabilitar el planner en un carril específico, agrega `use_planner: false` a la configuración de ese carril. Los usuarios de escritorio en macOS o Windows deberían esperar un aviso de instalador no firmado en el primer lanzamiento; la app verifica firmas en los paquetes del actualizador después de eso.
 
-Notas de la versión completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Notas de versión completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
