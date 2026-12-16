@@ -1,37 +1,35 @@
 ---
 title: "Chimera Agent 0.92.0: Kostenkontrolle und konfigurierbare Planung"
-date: 2026-11-21
+date: 2026-12-16
 category: update
-summary: "Kostenbelege nutzen jetzt Echtzeit-Preise, der Planner ist explizit konfigurierbar und die Einstellungssuche in der Desktop-App findet nun auch die Routing-Tabelle."
+summary: "Kostenbelege nutzen jetzt Echtzeit-Preise, der Planer ist pro Task konfigurierbar und die Desktop-Einstellungssuche deckt Routing-Tabellen ab."
 version: "0.92.0"
 ---
 
-## Kostenbelege, die mit dem übereinstimmen, was tatsächlich abgerechnet wird
+## Was du zahlst, siehst du auch
 
-Vor Version 0.92.0 basierte die Kostenerfassung außerhalb von `serve` auf einem statischen Katalog, der von den Live-Preisen der Anbieter abwich. Ein Run konnte Kosten ausweisen, die plausibel aussahen, aber falsch waren – manchmal so weit daneben, dass eine Budgetkalkulation nicht mehr stimmte. Besonders sichtbar wurde die Diskrepanz, wenn man einen exakten Model-Slug verwendete, den der Katalog nicht kannte: Das System griff auf einen generischen Tarif zurück oder zeigte schlicht nichts Brauchbares an.
+Die Kostenerfassung hatte einen blinden Fleck. Wenn ein Run außerhalb von `serve` stattfand, nutzte der Beleg eine veraltete, hartkodierte Preistabelle. Man konnte Tokens für ein Modell verbrauchen, dessen Preis sich geändert hatte, und der Beleg spiegelte das nicht wider. Die Zahl auf dem Bildschirm war geraten.
 
-Dieses Release wechselt für Runs, die nicht über `serve` laufen, zum öffentlichen Preisindex von OpenRouter. Exakte Model-Slugs werden jetzt mit ihren eigenen Tarifen aufgelöst, statt in einem Durchschnittswert für die Modellfamilie unterzugehen. Wenn ein Call strikt ist – das heißt, Provider und Modell stehen beim Start fest –, bewahrt der Beleg das akzeptierte Angebot auf. Die Zahl, die du siehst, ist also genau die, die autorisiert wurde. Der Katalogeintrag für `gpt-oss-20b` wurde ebenfalls auf die aktuellen Preise aktualisiert.
+Version 0.92.0 behebt das, indem sie zur Laufzeit den öffentlichen Preisindex von OpenRouter abruft. Exakte Modell-Slugs erhalten ihre eigenen Raten, statt auf einen unscharfen Match oder einen Katalog-Durchschnitt zurückzufallen. Strikte Zulassungsprüfungen behalten jetzt das exakte Angebot, das bei Annahme des Runs galt, sodass der Beleg zur Entscheidung passt. Der Katalogeintrag `gpt-oss-20b` wurde ebenfalls aktualisiert, um falsche Kostenmeldungen für diese Familie zu unterbinden. Wenn du außerhalb von `serve` läufst, bedeutet der Beleg jetzt etwas.
 
-Der praktische Effekt: Du kannst einen Beleg aus einem Batch-Run nehmen, mit deinem erwarteten Volumen multiplizieren und bekommst eine Zahl, die belastbar ist. Manuelle Stichproben im Provider-Dashboard kannst du dir damit sparen.
+## Der Planer ist kein globaler Schalter mehr
 
-## Der Planner ist jetzt ein Schalter, den du kontrollierst
+Vor diesem Release war der Planer eine binäre Einstellung. Man schaltete ihn für alles ein oder für alles aus. Das erzwang einen Kompromiss: Entweder man akzeptierte den Overhead bei einfachen Tasks, wo Planung Latenz hinzufügt, oder man verlor die Struktur bei komplexen Tasks, wo sie Abdriften verhindert.
 
-Bisher war der Planner immer an. Man konnte ihn nicht für eine bestimmte Kanban-Lane, einen API-Call oder einen Workflow-Solve-Step abschalten. Das bedeutete, dass jeder Task die Latenz- und Token-Kosten eines Planungsdurchlaufs bezahlte – selbst wenn die Aufgabe trivial oder die Anweisungen bereits so explizit waren, dass eine Planung keinen Mehrwert brachte.
+Jetzt ist `use_planner` ein Parameter, den du dort setzt, wo die Arbeit passiert. Übergib ihn an eine Kanban-Lane, um nur der Spalte, die es braucht, strukturierte Ausführung zu geben. Übergib ihn an einen API-Run, um den Default für einen einzelnen Call zu überschreiben. Übergib ihn an einen Workflow-Solve-Step, um die Planungsgranularität zu steuern, ohne den Rest der Pipeline anzufassen. Der Default bleibt an, sodass bestehendes Verhalten sich nicht ändert. Der Unterschied ist: Du kannst ihn abschalten, wo er stört, und anlassen, wo er nützt.
 
-Version 0.92.0 legt `use_planner` als Konfigurations-Flag offen. Setzt du es auf einer Lane, einem Run oder einem Solve-Step auf `false`, überspringt der Agent die Planungsphase komplett. Der Default bleibt `true`, sodass bestehende Workflows ihr Verhalten nur ändern, wenn du dich aktiv dafür entscheidest. Das Flag ist auf allen drei Ebenen verfügbar – Kanban-Konfiguration, API und Workflow-Definitionen –, sodass du gezielt steuern kannst. Eine Lane, die einfache Klassifikationen erledigt, kann die Planung weglassen, während eine benachbarte Lane, die mehrschrittige Recherchen durchführt, sie beibehält.
+## Desktop-Einstellungen, die du tatsächlich findest
 
-Warum nicht einfach die Planung intelligenter machen? Weil die Kosten einer falschen Entscheidung höher sind als die Kosten, dir den Schalter zu geben. Eine Heuristik, die versucht zu entscheiden, ob Planung nötig ist, wird manchmal falsch entscheiden – und das zu debuggen ist schwieriger, als einen Boolean umzulegen, den du selbst kontrollierst.
+Die Einstellungssuche hat früher die Modell-nach-Rolle-Routing-Tabelle übersprungen. Man konnte den Namen einer Rolle eintippen und bekam nichts, obwohl das Mapping einen Tab weiter existierte. Das ist behoben. Die Suche indexiert jetzt die Routing-Tabelle, sodass das Finden, welches Modell `coder` oder `reviewer` bedient, so funktioniert, wie es sollte.
 
-## Desktop-Einstellungen, die man tatsächlich findet
+Zwei Lokalisierungsfehler wurden ebenfalls bereinigt. Die Routing-Tabelle und die Belegtexte werden jetzt korrekt auf brasilianischem Portugiesisch angezeigt. Indikatoren für neue Konversationen und der Status "nur Antwort"-Turn waren in der UI mehrdeutig; sie zeigen jetzt klarere Zustände.
 
-Die Einstellungssuche in der Desktop-App hat bisher die Routing-Tabelle für Modelle nach Rollen übersehen. Man konnte "Routing" oder "Rolle" eintippen und bekam keine Treffer, obwohl die Tabelle direkt im Einstellungs-Panel vorhanden war. Das ist behoben: Die Routing-Tabelle ist jetzt indexiert und erscheint in den Suchergebnissen.
+## Was experimentell blieb
 
-Zwei Lokalisierungs-Fixes sind ebenfalls in diesem Release enthalten. Die Routing-Tabelle und die Belegtexte werden jetzt korrekt auf brasilianischem Portugiesisch angezeigt – zuvor fielen einige Labels auf Englisch zurück. Neue Konversationen und reine Antwort-Runden zeigen zudem klarere Statusmeldungen, sodass du nicht mehr auf einen Spinner starrst und dich fragst, ob das Modell nachdenkt oder die Verbindung abgerissen ist.
+Mehrere Experimente liefen, und die Ergebnisse rechtfertigten keine Änderung der Defaults. Der Benchmark zur Speicherextraktion war nicht schlüssig, daher bleiben das 6.000-Zeichen-Limit und das globale Modell. Du kannst explizit ein Extraktionsmodell und einen deterministischen Vorfilter aktivieren, wenn du sie selbst testen willst.
 
-## Was experimentell bleibt
+Das Cron-Modell-Tiers-Experiment testete ein günstigeres Modell für synthetische Jobs. Es war bei sieben von acht vollständig korrekt, aber synthetische Jobs sind keine Produktions-Workloads. Die Defaults bleiben unverändert. Die Experimente zur schlanken Design-Verfeinerung und zur Prompt-Proportionalität bleiben ebenfalls standardmäßig deaktiviert.
 
-Mehrere Experimente erhielten Updates, ohne dass sich die Defaults ändern. Der Benchmark zur Speicherextraktion war nicht schlüssig, daher bleiben das 6.000-Zeichen-Limit und das globale Modell bestehen. Du kannst auf ein explizites Extraktionsmodell und einen deterministischen Vorfilter umsteigen, wenn du den neueren Pfad testen möchtest. Das Experiment zu Cron-Modell-Stufen zeigte volle Korrektheit bei sieben von acht synthetischen Jobs, aber synthetische Jobs sind keine Produktions-Jobs, und die Defaults bleiben unverändert. Die Experimente zur schlanken Design-Verfeinerung und zur Prompt-Proportionalität bleiben ebenfalls standardmäßig deaktiviert.
+## Installation
 
-Die Desktop-Installer sind weiterhin unsigniert und können beim ersten Start eine Warnung anzeigen. Die App verifiziert Signaturen auf Updater-Bundles.
-
-Upgrade mit `pip install chimera-agent --upgrade` und setze `use_planner`, wo du es brauchst. Das vollständige Changelog findest du unter [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Update mit `pip install chimera-agent --upgrade` oder pull das neueste Image. Desktop-Installer sind unsigniert und können beim ersten Start eine Warnung anzeigen; die App verifiziert Signaturen bei Updater-Paketen. Vollständige Notizen unter [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
