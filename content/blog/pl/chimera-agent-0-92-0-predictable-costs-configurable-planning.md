@@ -1,0 +1,35 @@
+---
+title: "Chimera Agent 0.92.0: Custos Previsíveis, Planejamento Configurável"
+date: 2026-12-16
+category: update
+summary: "Os recibos de custo agora usam precificação em tempo real, o planejador é configurável por tarefa e a busca nas configurações do Desktop cobre as tabelas de roteamento."
+version: "0.92.0"
+---
+
+## O que você paga é o que você vê
+
+O rastreamento de custos tinha um ponto cego. Quando uma execução acontecia fora do `serve`, o recibo usava uma tabela de preços estática e desatualizada. Você podia torrar tokens em um modelo cujo custo mudou e o recibo não refletia isso. O número na tela era um chute.
+
+A versão 0.92.0 corrige isso puxando do índice público de preços do OpenRouter em tempo de execução. Slugs exatos de modelo recebem suas próprias taxas em vez de cair para uma correspondência fuzzy ou uma média de catálogo. Chamadas de admissão estrita agora retêm a cotação exata usada quando a execução foi aceita, então o recibo bate com a decisão. A entrada de catálogo `gpt-oss-20b` também foi atualizada para parar de reportar custos errados para essa família. Se você executa fora do `serve`, o recibo agora significa alguma coisa.
+
+## O planejador não é mais uma chave global
+
+Antes desta versão, o planejador era uma configuração binária. Você ligava para tudo ou desligava para tudo. Isso forçava uma troca: aceitar a sobrecarga em tarefas simples onde o planejamento adiciona latência, ou perder a estrutura em tarefas complexas onde ele evita desvios.
+
+Agora `use_planner` é um parâmetro que você define onde o trabalho acontece. Passe em uma raia Kanban para dar execução estruturada apenas para a coluna que precisa. Passe em uma execução de API para sobrescrever o padrão em uma única chamada. Passe em um passo de resolução de workflow para controlar a granularidade do planejamento sem mexer no resto do pipeline. O padrão permanece ligado, então o comportamento existente não muda. A diferença é que você pode desligar onde atrapalha e deixar ligado onde ajuda.
+
+## Configurações do Desktop que você realmente encontra
+
+A busca de configurações costumava pular a tabela de roteamento modelo-por-função. Você podia digitar o nome de uma função e não obter nada, mesmo que o mapeamento existisse em outra aba. Isso foi corrigido. A busca agora indexa a tabela de roteamento, então encontrar qual modelo lida com `coder` ou `reviewer` funciona como deveria.
+
+Dois bugs de localização também foram limpos. A tabela de roteamento e o texto do recibo agora são exibidos corretamente em português brasileiro. Indicadores de nova conversa e o status de turno apenas-resposta estavam ambíguos na UI; eles mostram um estado mais claro.
+
+## O que permaneceu experimental
+
+Vários experimentos rodaram, e os resultados não justificaram mudar os padrões. O benchmark de extração de memória foi inconclusivo, então o limite de 6.000 caracteres e o modelo global permanecem. Você pode optar por um modelo de extração explícito e um pré-filtro determinístico se quiser testá-los por conta própria.
+
+O experimento de níveis de modelo cron testou um modelo mais barato em tarefas sintéticas. Foi totalmente correto em sete de oito, mas tarefas sintéticas não são cargas de trabalho de produção. Os padrões não mudaram. Os experimentos de refinamento enxuto de Design e proporcionalidade de prompt também permanecem desligados por padrão.
+
+## Instale
+
+Atualize com `pip install chimera-agent --upgrade` ou baixe a imagem mais recente. Os instaladores Desktop não são assinados e podem pedir confirmação na primeira execução; o aplicativo verifica assinaturas nos pacotes de atualização. Notas completas em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
