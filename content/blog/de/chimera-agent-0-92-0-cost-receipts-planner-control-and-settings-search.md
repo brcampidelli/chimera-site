@@ -1,41 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0: Kostenbelege, Planersteuerung und durchsuchbare Einstellungen"
-date: 2026-12-12
+title: "Chimera Agent 0.92.0: Kostenbelege, Planersteuerung und Einstellungssuche"
+date: 2026-12-18
 category: update
-summary: "Kostenbelege nutzen jetzt den Live-Preisindex von OpenRouter für exakte Modellpreise. Der Planer ist pro Lane, API-Run oder Solve-Step konfigurierbar. Die Desktop-Einstellungssuche findet die Routing-Tabelle."
+summary: "Kostenbelege nutzen jetzt den öffentlichen Preisindex von OpenRouter für akkurate Raten. Der Planer lässt sich pro Lane oder API-Run abschalten, und die Einstellungssuche in Desktop findet die Routing-Tabelle."
 version: "0.92.0"
 ---
 
-## Was sich beim Cost-Tracking ändert
+## Was du bezahlst, ist das, was du siehst
 
-Vor 0.92.0 basierten Kostenbelege außerhalb von `serve` auf einem statischen Katalog, der von der Live-Preisgestaltung abwich. Wenn man ein Modell mit einem exakten Slug ausführte – etwa eine bestimmte Quantisierung oder Provider-Variante – zeigte der Beleg oft den generischen Familienpreis oder, schlimmer noch, eine Nullkosten-Zeile, die die Ausgabenverfolgung unbrauchbar machte. Strict-Admission-Calls protokollierten, was der Router vermutete, nicht das, was zum Zeitpunkt der Zulassung tatsächlich angeboten wurde.
+Die Kostenerfassung war irreführend. Läufe außerhalb von `serve` basierten auf einem statischen Katalog, der von den tatsächlichen Anbieterpreisen abwich. Man konnte ein Modell ausführen, den Beleg prüfen und eine Zahl sehen, die nicht mit dem übereinstimmte, was der Anbieter berechnete. Bei exakten Modell-Slugs war die Diskrepanz noch größer – sie fielen auf eine generische Rate zurück oder zeigten gar nichts an. Strikte Aufrufe hatten dasselbe Problem: Der bei der Zulassung angezeigte Kostenvoranschlag verschwand, sobald der Beleg erschien, sodass man nicht verifizieren konnte, ob der Lauf innerhalb des genehmigten Limits blieb.
 
-Dieses Release wechselt für Runs außerhalb von `serve` zum öffentlichen Preisindex von OpenRouter. Exakte Modell-Slugs werden jetzt mit ihren eigenen Preisen aufgelöst, statt auf einen Familienstandard zurückzufallen. Strict-Calls erfassen das bei der Zulassung verwendete Angebot, sodass der Beleg mit der Entscheidung des Routers übereinstimmt. Der `gpt-oss-20b`-Katalogeintrag wurde ebenfalls aktualisiert, um die aktuelle Preisgestaltung widerzuspiegeln. Wer Kosten pro Run auditiert oder interne Nutzer abrechnet, sieht jetzt Zahlen, die mit dem übereinstimmen, was OpenRouter tatsächlich berechnet hat.
+Version 0.92.0 behebt dies, indem die Raten aus dem öffentlichen Preisindex von OpenRouter gezogen werden. Exakte Modell-Slugs werden nun mit ihren eigenen Raten aufgelöst, anstatt einen Familienstandard zu erben. Strikte Aufrufe bewahren den Kostenvoranschlag von der Zulassung bis zum endgültigen Beleg, sodass die genehmigte Zahl auch die ist, die du prüfen kannst. Der Katalogeintrag für `gpt-oss-20b` wurde ebenfalls aktualisiert, um die aktuellen Preise widerzuspiegeln. Wenn du Modelle außerhalb von `serve` ausführst, spiegeln deine Belege jetzt wider, was die Anbieter tatsächlich berechnen, und nicht, was der alte Katalog geschätzt hat.
 
-Die Änderung ist wichtig, weil Kostenbelege der einzige Papierpfad für Non-Serve-Runs sind. Wenn Belege falsch waren, bedeutete das Debuggen einer Budgetüberschreitung, OpenRouter's Dashboard von Hand abzugleichen. Jetzt ist der Beleg die Quelle der Wahrheit.
+## Planersteuerung genau dort, wo du sie brauchst
 
-## Planersteuerung verlässt das globale Flag
+Der Planer war immer an. Jede Kanban-Lane, jeder API-Lauf, jeder Workflow-Solve-Schritt nutzte ihn, und es gab keine Möglichkeit, ihn für Fälle abzuschalten, in denen die Planung Latenz hinzufügte, ohne die Ausgabe zu verbessern. Man konnte die Planung nicht für eine Lane überspringen, die einfache, deterministische Aufgaben abarbeitet, noch konnte man sie für einen API-Aufruf deaktivieren, bei dem man bereits einen detaillierten Ausführungsplan mitgeliefert hat.
 
-Der Planer war ein binärer globaler Schalter: an für alles oder aus für alles. Das funktionierte für frühe Experimente, brach aber zusammen, sobald Teams heterogene Workloads ausführten. Eine Kanban-Lane, die strukturiertes JSON verarbeitet, braucht keinen Planer; ein Solve-Step, der mit mehrdeutiger natürlicher Sprache umgeht, schon. Dieselbe Einstellung für beide zu erzwingen, bedeutete entweder Tokens für triviale Aufgaben zu verschwenden oder bei komplexen nicht zu planen.
+Jetzt ist `use_planner` ein konfigurierbares Flag. Setze es auf einer Kanban-Lane, damit diese Lane ohne Planungsphase läuft. Übergib es in einem API-Lauf, um die Planung zu überspringen, wenn dein Prompt bereits jeden Schritt vorgibt. Verwende es in einem Workflow-Solve-Schritt, wenn der Solver nicht neu planen muss, was der vorherige Schritt bereits entschieden hat. Der Planer bleibt standardmäßig aktiv, sodass bestehende Konfigurationen ihr Verhalten nicht ändern. Du deaktivierst ihn nur dort, wo es sinnvoll ist.
 
-Version 0.92.0 macht `use_planner` pro Kanban-Lane, pro API-Run und pro Workflow-Solve-Step konfigurierbar. Der Planer bleibt standardmäßig an, sodass bestehende Workflows ihr Verhalten nicht ändern. Man deaktiviert ihn dort, wo er stört. Die Einstellung befindet sich neben den anderen Konfigurationen pro Lane und Step, nicht in einem separaten Schalter, der in einem anderen Bildschirm vergraben ist.
+## Einstellungen, die du finden kannst
 
-Das ist eine schmale Änderung mit breiter Wirkung. Teams, die gemischte Workloads ausführen, können den Planer jetzt auf deterministischen Lanes stummschalten, ohne ihn bei logikintensiven Steps zu verlieren. Die API-Oberfläche akzeptiert das Flag direkt, sodass automatisierte Runs kein separates Konfigurationsprofil benötigen, nur um die Planung zu deaktivieren.
+Die Desktop-Einstellungen hatten ein Suchfeld, das die Modell-nach-Rolle-Routing-Tabelle ignorierte. Man konnte nach einem Modellnamen suchen, keine Ergebnisse sehen und annehmen, dass die Routing-Tabelle nicht existiert – oder sich durch jedes Einstellungspanel graben, um sie zu finden. Der Suchindex umfasst jetzt Routing-Einträge, sodass die Eingabe eines Modellnamens die Tabelle direkt anzeigt.
 
-## Desktop-Einstellungen, die tatsächlich auffindbar sind
+Zwei Lokalisierungsfehler wurden ebenfalls behoben. Routing-Beschriftungen und Belegtexte in brasilianischem Portugiesisch waren defekt – sie zeigten verstümmelten Text oder fielen auf Englisch zurück. Sie werden jetzt korrekt dargestellt. Neue Konversationen und reine Antwort-Züge zeigen zudem klarere Statusmeldungen, sodass du weißt, ob der Agent auf Eingaben wartet, verarbeitet oder fertig ist.
 
-Die Modell-nach-Rolle-Routingtabelle existierte vor 0.92.0, aber die Einstellungssuche indexierte sie nicht. Man musste wissen, wo sie sich befand, und sich durch drei Ebenen verschachtelter Panels klicken. Neue Nutzer nahmen an, die Funktion existiere nicht; erfahrene Nutzer setzten ein Lesezeichen auf das Panel. Der Suchindex umfasst jetzt die Routingtabelle, sodass die Eingabe von "Routing" oder einem Rollennamen sie direkt herforbringt.
+## Experimente, die experimentell blieben
 
-Zwei Lokalisierungsfikes werden im selben Update ausgeliefert. Routing- und Belegtexte werden jetzt korrekt in brasilianischem Portugiesisch angezeigt, wo zuvor abgeschnittene Zeichenketten das Layout zerbrachen. Anzeigen für neue Konversationen und der Status "nur Antwort"- Turns sind ebenfalls klarer – die UI verwendet nicht mehr denselben Spinner für Zustände, die unterschiedliche Dinge bedauten.
-
-## Experimentelle Features: was opt-in ist und was unverändert bleibt
-
-Mehrere Experimente sind hinter Feature-Flags gelandet, und keines ändert die Standards. Die Speicherextraktion akzeptiert jetzt ein explizites Extraktionsmodell und einen deterministischen Vorfilter, beides opt-in. Der Benchmark war nicht schlüssig, daher bleibn die 6.000-Zeichen-Grenze und das globale Modell die Standards. Eine günstigere Cron-Modellstufe war bei siben von acht synthetischen Jobs vollständig korrekt, aber der Benchmark maß keine Produktionsworkloads; die Standards sind unverändert. Die schlanken Design-Verfeinerungs- und Prompt-Proportionalitätsexperimente bleibn ebenfals standardmäßig aus.
-
-Diese sind verfugbar, wenn man sie testen möchte, aber nichts verschiebt sich unter bestehenden Workflows.
+Mehrere Experimente wurden ohne Änderung der Standardeinstellungen ausgeliefert. Die Speicherextraktion wurde einem Benchmark unterzogen und als nicht schlüssig befunden; die 6.000-Zeichen-Grenze und das globale Modell bleiben bestehen. Ein explizites Extraktionsmodell und ein deterministischer Vorfilter sind als Opt-in-Flags verfügbar, wenn du sie testen möchtest. Eine günstigere Cron-Modell-Stufe erreichte sieben von acht Punkten bei synthetischen Jobs, aber der Benchmark deckte keine Produktions-Workloads ab, sodass die Standardeinstellungen unverändert sind. Experimente zur Designverfeinerung und Prompt-Proportionalität bleiben ebenfalls standardmäßig deaktiviert.
 
 ## Was jetzt zu tun ist
 
-Upgraden mit `pip install chimera-agent==0.92.0`. Wer Kosten außerhalb von `serve` verfolgt, sollte ein paar Belege gegen OpenRouter's Dashboard stichproben, um zu bestätigen, dass der neue Preisindex zu den Modell-Slugs passt. Um den Planer auf einer bestimmten Lane zu deaktivieren, `use_planner: false` zu deren Konfiguration hinzufügen. Desktop-Nutzer unter macOS oder Windows solltn beim ersten Start mit einem unsignierten Installer-Prompt rechnen; die App verifziert danach Signaturn auf Updater-Bundles.
-
-Vollständige Release-Notes: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Upgrade mit `pip install chimera-agent==0.92.0`. Wenn du Modelle außerhalb von `serve` ausführst, prüfe deine Belege – sie nutzen jetzt Live-Raten von OpenRouter. Wenn du Lanes oder API-Läufe hast, die keine Planung benötigen, füge `use_planner: false` zu ihrer Konfiguration hinzu. Wenn du Desktop verwendest, öffne die Einstellungen und suche nach einem Modellnamen, um zu bestätigen, dass die Routing-Tabelle erscheint. Vollständige Release Notes gibt es unter [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
