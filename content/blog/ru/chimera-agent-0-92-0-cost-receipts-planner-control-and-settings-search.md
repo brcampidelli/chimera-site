@@ -1,41 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
-date: 2026-12-12
+title: "Chimera Agent 0.92.0: чеки с реальной стоимостью, управление планировщиком и поиск по настройкам"
+date: 2026-12-18
 category: update
-summary: "Os recibos de custo agora usam o índice de preços ao vivo do OpenRouter para taxas exatas do modelo. O planner é configurável por raia, execução de API ou etapa de resolução. A busca nas configurações do desktop encontra a tabela de roteamento."
+summary: "Чеки теперь используют публичный индекс цен OpenRouter для точных расчётов. Планировщик можно отключать для отдельных дорожек или API-запусков, а поиск в настройках Desktop находит таблицу маршрутизации."
 version: "0.92.0"
 ---
 
-## O que muda no rastreamento de custos
+## Что видишь, то и платишь
 
-Antes da 0.92.0, os recibos de custo fora do `serve` dependiam de um catálogo estático que se distanciava dos preços reais. Se você executasse um modelo com um slug exato — digamos, uma quantização específica ou variante de provedor — o recibo frequentemente mostrava a taxa genérica da família ou, pior, uma linha de custo zero que inutilizava o acompanhamento de gastos. Chamadas de admissão estrita registravam o que o roteador supunha, não o que foi efetivamente cotado no momento em que a chamada foi admitida.
+Трекинг затрат вводил в заблуждение. Запуски вне `serve` опирались на статичный каталог, который расходился с реальными тарифами провайдеров. Можно было запустить модель, глянуть чек и увидеть цифру, которая не совпадала с тем, что списал провайдер. Для точных слагов моделей расхождение было ещё сильнее — они сваливались на усреднённый тариф или вообще ничего не показывали. Строгие вызовы страдали той же проблемой: смета, показанная при входе, исчезала к моменту появления чека, и вы не могли проверить, уложился ли запуск в одобренный лимит.
 
-Esta versão passa a usar o índice de preços público do OpenRouter para execuções fora do `serve`. Slugs exatos de modelo agora são resolvidos para suas próprias taxas, em vez de recorrer a um padrão de família. Chamadas estritas capturam a cotação usada na admissão, então o recibo corresponde à decisão que o roteador tomou. A entrada de catálogo `gpt-oss-20b` também foi atualizada para refletir os preços atuais. Se você audita custos por execução ou cobra usuários internos, os números agora batem com o que o OpenRouter realmente cobrou.
+Версия 0.92.0 исправляет это, подтягивая тарифы из публичного индекса цен OpenRouter. Точные слаги моделей теперь резолвятся в собственные тарифы, а не наследуют семейный дефолт. Строгие вызовы сохраняют смету от входа до финального чека, так что цифра, которую вы одобрили, — это цифра, которую можно проверить. Запись в каталоге `gpt-oss-20b` тоже обновлена и отражает актуальные цены. Если вы запускаете модели вне `serve`, ваши чеки теперь показывают то, что реально берут провайдеры, а не то, что предполагал старый каталог.
 
-A mudança é relevante porque os recibos de custo são a única trilha de auditoria para execuções fora do serve. Quando os recibos estavam errados, depurar um estouro de orçamento significava cruzar referências manualmente com o dashboard do OpenRouter. Agora o recibo é a fonte da verdade.
+## Управление планировщиком там, где нужно
 
-## Controle do planner sai da flag global
+Планировщик был включён всегда. Каждая дорожка Kanban, каждый API-запуск, каждый шаг решения воркфлоу использовали его, и не было способа отключить планирование в случаях, когда оно добавляло задержку, не улучшая результат. Нельзя было пропустить планирование для дорожки с простыми, детерминированными задачами или отключить его для API-вызова, куда вы уже передали детальный план выполнения.
 
-O planner era uma chave binária global: ligado para tudo ou desligado para tudo. Isso funcionava para os primeiros experimentos, mas quebrou quando os times passaram a executar cargas de trabalho heterogêneas. Uma raia Kanban que processa JSON estruturado não precisa de um planner; uma etapa de resolução que lida com linguagem natural ambígua precisa. Forçar a mesma configuração em ambos significava ou desperdiçar tokens em tarefas triviais ou deixar de planejar as complexas.
+Теперь `use_planner` — это настраиваемый флаг. Выставьте его на дорожке Kanban, чтобы она выполнялась без фазы планирования. Передайте в API-запуске, чтобы пропустить планирование, когда ваш промпт уже описывает каждый шаг. Используйте в шаге решения воркфлоу, когда солверу не нужно перепланировать то, что уже решил предыдущий шаг. По умолчанию планировщик остаётся включён, так что существующие конфигурации не меняют поведение. Вы отказываетесь от него только там, где это осмысленно.
 
-A versão 0.92.0 torna `use_planner` configurável por raia Kanban, por execução de API e por etapa de resolução de workflow. O planner permanece ativo por padrão, para que os workflows existentes não mudem de comportamento. Você desativa onde ele atrapalha. A configuração fica junto das outras opções por raia e por etapa, não em um toggle separado escondido em uma tela diferente.
+## Настройки, которые можно найти
 
-Esta é uma mudança pontual com um efeito amplo. Times que executam cargas de trabalho mistas agora podem silenciar o planner em raias determinísticas sem perdê-lo em etapas que exigem raciocínio pesado. A superfície da API aceita a flag diretamente, então execuções automatizadas não precisam de um perfil de configuração separado só para desabilitar o planejamento.
+В поиске по настройкам Desktop игнорировалась таблица маршрутизации моделей по ролям. Можно было вбить название модели, не увидеть результатов и решить, что таблицы маршрутизации не существует — либо перерыть все панели настроек, чтобы её найти. Теперь поисковой индекс включает записи маршрутизации, так что ввод названия модели сразу выводит на таблицу.
 
-## Configurações do desktop que são realmente encontráveis
+Также исправлены два бага с локализацией. Ярлыки маршрутизации и копирование чека на бразильском португальском были сломаны — отображали кракозябры или сваливались на английский. Теперь они читаются нормально. Новые диалоги и реплики в режиме «только ответ» тоже показывают более ясные статусные сообщения, так что вы знаете, ждёт ли агент ввода, обрабатывает или завершил работу.
 
-A tabela de roteamento modelo-por-função existia antes da 0.92.0, mas a busca de configurações não a indexava. Você precisava saber onde ela ficava e clicar através de três níveis de painéis aninhados. Novos usuários presumiam que o recurso não existia; usuários experientes adicionavam o painel aos favoritos. O índice de busca agora inclui a tabela de roteamento, então digitar "roteamento" ou o nome de uma função a traz diretamente.
+## Эксперименты, которые остались экспериментами
 
-Duas correções de localização chegam na mesma atualização. Os textos de roteamento e recibos agora são exibidos corretamente em português brasileiro, onde strings truncadas anteriormente quebravam o layout. Indicadores de nova conversa e status de turno somente-resposta também estão mais claros — a UI não reutiliza mais o mesmo spinner para estados que significam coisas diferentes.
+Несколько экспериментов заехали в релиз без изменения дефолтов. Извлечение памяти пробенчмаркали и признали неубедительным; лимит в 6000 символов и глобальная модель остаются. Явная модель извлечения и детерминированный предфильтр доступны как опциональные флаги, если хотите их потестировать. Более дешёвый тир моделей для крона набрал семь из восьми на синтетических задачах, но бенчмарк не покрывал продакшен-нагрузки, так что дефолты не изменились. Эксперименты по рефайнингу дизайна и пропорциональности промптов тоже остаются выключенными по умолчанию.
 
-## Recursos experimentais: o que é opt-in e o que não muda
+## Что делать прямо сейчас
 
-Vários experimentos chegaram atrás de feature flags, e nenhum altera os padrões. A extração de memória agora aceita um modelo de extração explícito e um pré-filtro determinístico, ambos opt-in. O benchmark foi inconclusivo, então o limite de 6.000 caracteres e o modelo global permanecem como padrão. Um tier de modelo cron mais barato foi totalmente correto em sete de oito tarefas sintéticas, mas o benchmark não mediu cargas de trabalho de produção; os padrões não mudam. Os experimentos de refinamento enxuto de Design e proporcionalidade de prompt também permanecem desativados por padrão.
-
-Eles estão disponíveis se você quiser testá-los, mas nada se altera sob os workflows existentes.
-
-## O que fazer agora
-
-Atualize com `pip install chimera-agent==0.92.0`. Se você rastreia custos fora do `serve`, faça uma verificação pontual de alguns recibos com o dashboard do OpenRouter para confirmar que o novo índice de preços corresponde aos seus slugs de modelo. Para desabilitar o planner em uma raia específica, adicione `use_planner: false` à configuração dessa raia. Usuários de desktop no macOS ou Windows devem esperar um aviso de instalador não assinado na primeira execução; o app verifica assinaturas nos pacotes de atualização depois disso.
-
-Notas de versão completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
+Обновитесь через `pip install chimera-agent==0.92.0`. Если запускаете модели вне `serve`, проверьте чеки — теперь они используют живые тарифы OpenRouter. Если у вас есть дорожки или API-запуски, которым не нужно планирование, добавьте `use_planner: false` в их конфигурацию. Если пользуетесь Desktop, откройте настройки и вбейте название модели, чтобы убедиться, что таблица маршрутизации находится. Полные заметки к релизу — на [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
