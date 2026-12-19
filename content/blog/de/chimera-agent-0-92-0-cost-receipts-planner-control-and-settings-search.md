@@ -1,33 +1,39 @@
 ---
-title: "Chimera Agent 0.92.0: Kostenbelege, Planersteuerung und Einstellungssuche"
-date: 2026-12-18
+title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
+date: 2026-12-19
 category: update
-summary: "Kostenbelege nutzen jetzt den öffentlichen Preisindex von OpenRouter für akkurate Raten. Der Planer lässt sich pro Lane oder API-Run abschalten, und die Einstellungssuche in Desktop findet die Routing-Tabelle."
+summary: "Execuções fora do serve agora mostram custos precisos do OpenRouter, o planner é configurável por raia ou chamada de API, e a busca das configurações do Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## Was du bezahlst, ist das, was du siehst
+## O que muda para quem constrói agentes
 
-Die Kostenerfassung war irreführend. Läufe außerhalb von `serve` basierten auf einem statischen Katalog, der von den tatsächlichen Anbieterpreisen abwich. Man konnte ein Modell ausführen, den Beleg prüfen und eine Zahl sehen, die nicht mit dem übereinstimmte, was der Anbieter berechnete. Bei exakten Modell-Slugs war die Diskrepanz noch größer – sie fielen auf eine generische Rate zurück oder zeigten gar nichts an. Strikte Aufrufe hatten dasselbe Problem: Der bei der Zulassung angezeigte Kostenvoranschlag verschwand, sobald der Beleg erschien, sodass man nicht verifizieren konnte, ob der Lauf innerhalb des genehmigten Limits blieb.
+Três pontos de atrito foram resolvidos nesta versão: relatórios de custo opacos fora do servidor, um planner que não podia ser desligado onde atrapalhava e configurações que eram visíveis, mas não localizáveis.
 
-Version 0.92.0 behebt dies, indem die Raten aus dem öffentlichen Preisindex von OpenRouter gezogen werden. Exakte Modell-Slugs werden nun mit ihren eigenen Raten aufgelöst, anstatt einen Familienstandard zu erben. Strikte Aufrufe bewahren den Kostenvoranschlag von der Zulassung bis zum endgültigen Beleg, sodass die genehmigte Zahl auch die ist, die du prüfen kannst. Der Katalogeintrag für `gpt-oss-20b` wurde ebenfalls aktualisiert, um die aktuellen Preise widerzuspiegeln. Wenn du Modelle außerhalb von `serve` ausführst, spiegeln deine Belege jetzt wider, was die Anbieter tatsächlich berechnen, und nicht, was der alte Katalog geschätzt hat.
+### Os recibos de custo agora batem com o modelo que você realmente chamou
 
-## Planersteuerung genau dort, wo du sie brauchst
+Antes da 0.92.0, execuções feitas fora do `serve` não tinham acesso à precificação em tempo real. O framework recorria ao que estava em cache ou estimava, o que significava que os recibos frequentemente estavam errados. Se você executasse um passo de workflow contra um slug específico de modelo do OpenRouter, a linha de custo no seu recibo poderia refletir uma variante diferente, ou taxa nenhuma. Isso quebrava o orçamento de quem audita o gasto por execução.
 
-Der Planer war immer an. Jede Kanban-Lane, jeder API-Lauf, jeder Workflow-Solve-Schritt nutzte ihn, und es gab keine Möglichkeit, ihn für Fälle abzuschalten, in denen die Planung Latenz hinzufügte, ohne die Ausgabe zu verbessern. Man konnte die Planung nicht für eine Lane überspringen, die einfache, deterministische Aufgaben abarbeitet, noch konnte man sie für einen API-Aufruf deaktivieren, bei dem man bereits einen detaillierten Ausführungsplan mitgeliefert hat.
+Agora o Chimera consulta o índice público de preços do OpenRouter. Quando você usa um slug exato de modelo, o recibo carrega a taxa daquele modelo específico. Chamadas estritas preservam a cotação que foi aceita no momento da admissão, então o número que você aprovou é o número que você vê. A entrada de catálogo `gpt-oss-20b` também foi atualizada para refletir a precificação atual. O resultado é um recibo que você pode de fato conciliar com sua fatura do OpenRouter, sem correção manual.
 
-Jetzt ist `use_planner` ein konfigurierbares Flag. Setze es auf einer Kanban-Lane, damit diese Lane ohne Planungsphase läuft. Übergib es in einem API-Lauf, um die Planung zu überspringen, wenn dein Prompt bereits jeden Schritt vorgibt. Verwende es in einem Workflow-Solve-Schritt, wenn der Solver nicht neu planen muss, was der vorherige Schritt bereits entschieden hat. Der Planer bleibt standardmäßig aktiv, sodass bestehende Konfigurationen ihr Verhalten nicht ändern. Du deaktivierst ihn nur dort, wo es sinnvoll ist.
+### O planner não é mais obrigatório
 
-## Einstellungen, die du finden kannst
+Até esta versão, o planner executava em toda interação. Esse padrão fazia sentido para tarefas abertas, mas adicionava latência e custo de tokens a pipelines determinísticos onde os passos já eram conhecidos. Raias Kanban, execuções via API e passos de resolução de workflow pagavam o overhead do planejamento sem nenhuma forma de evitá-lo.
 
-Die Desktop-Einstellungen hatten ein Suchfeld, das die Modell-nach-Rolle-Routing-Tabelle ignorierte. Man konnte nach einem Modellnamen suchen, keine Ergebnisse sehen und annehmen, dass die Routing-Tabelle nicht existiert – oder sich durch jedes Einstellungspanel graben, um sie zu finden. Der Suchindex umfasst jetzt Routing-Einträge, sodass die Eingabe eines Modellnamens die Tabelle direkt anzeigt.
+A versão 0.92.0 introduz `use_planner` como uma flag de configuração. Defina-a em uma raia Kanban, passe-a em uma execução de API ou alterne-a em um passo de resolução de workflow. O planner permanece ativo por padrão, então o comportamento existente não muda. Quando você conhece a sequência de ações de antemão, agora pode desligá-lo e economizar o round trip.
 
-Zwei Lokalisierungsfehler wurden ebenfalls behoben. Routing-Beschriftungen und Belegtexte in brasilianischem Portugiesisch waren defekt – sie zeigten verstümmelten Text oder fielen auf Englisch zurück. Sie werden jetzt korrekt dargestellt. Neue Konversationen und reine Antwort-Züge zeigen zudem klarere Statusmeldungen, sodass du weißt, ob der Agent auf Eingaben wartet, verarbeitet oder fertig ist.
+### As configurações do Desktop agora são buscáveis
 
-## Experimente, die experimentell blieben
+A busca de configurações anteriormente ignorava a tabela de roteamento de modelos por função. Se você lembrasse que a tabela existia, mas não recordasse sua localização exata, digitar "roteamento" no campo de busca não retornava nada. Isso forçava uma rolagem manual por cada painel de configurações.
 
-Mehrere Experimente wurden ohne Änderung der Standardeinstellungen ausgeliefert. Die Speicherextraktion wurde einem Benchmark unterzogen und als nicht schlüssig befunden; die 6.000-Zeichen-Grenze und das globale Modell bleiben bestehen. Ein explizites Extraktionsmodell und ein deterministischer Vorfilter sind als Opt-in-Flags verfügbar, wenn du sie testen möchtest. Eine günstigere Cron-Modell-Stufe erreichte sieben von acht Punkten bei synthetischen Jobs, aber der Benchmark deckte keine Produktions-Workloads ab, sodass die Standardeinstellungen unverändert sind. Experimente zur Designverfeinerung und Prompt-Proportionalität bleiben ebenfalls standardmäßig deaktiviert.
+A busca agora indexa a tabela de roteamento. A mesma atualização corrige dois problemas de localização: rótulos de roteamento e o texto do recibo agora são exibidos corretamente em português brasileiro, onde antes apareciam truncados ou em inglês. Novos indicadores de conversa e o status de turno do tipo "somente resposta" também estão mais claros, removendo a ambiguidade sobre se um turno ainda está em andamento.
 
-## Was jetzt zu tun ist
+## Funcionalidades experimentais em avaliação
 
-Upgrade mit `pip install chimera-agent==0.92.0`. Wenn du Modelle außerhalb von `serve` ausführst, prüfe deine Belege – sie nutzen jetzt Live-Raten von OpenRouter. Wenn du Lanes oder API-Läufe hast, die keine Planung benötigen, füge `use_planner: false` zu ihrer Konfiguration hinzu. Wenn du Desktop verwendest, öffne die Einstellungen und suche nach einem Modellnamen, um zu bestätigen, dass die Routing-Tabelle erscheint. Vollständige Release Notes gibt es unter [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Vários experimentos foram enviados atrás de feature flags, todos desligados por padrão. A extração de memória foi avaliada com um limite de 6.000 caracteres e o modelo global; os resultados foram inconclusivos, então os padrões permanecem. Um modelo de extração explícito e um pré-filtro determinístico estão disponíveis como opt-in para equipes que desejam testá-los em suas próprias cargas de trabalho.
+
+Um experimento de tier de modelo para cron foi executado contra jobs sintéticos e atingiu correção total em sete de oito. Esse benchmark não incluiu cargas de trabalho de produção, então o tier mais barato ainda não é o padrão. Os experimentos de refinamento enxuto de Design e proporcionalidade de prompt também permanecem como opt-in. Nada disso altera o comportamento a menos que você os habilite explicitamente.
+
+## O que fazer agora
+
+Atualize com `pip install chimera-agent --upgrade`. Se você usa o Desktop, os instaladores não são assinados e seu sistema operacional pode alertar na primeira execução; o aplicativo verifica assinaturas nos pacotes de atualização depois disso. Revise as notas completas em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0) para a lista completa de pull requests mesclados e detalhes de configuração.
