@@ -1,39 +1,37 @@
 ---
-title: "Chimera Agent 0.92.0: コストレシート、プランナー制御、設定検索"
-date: 2026-12-19
+title: "Chimera Agent 0.92.0: recibos de custo, controle do planner e busca nas configurações"
+date: 2026-12-21
 category: update
-summary: "サーバー外での実行でも正確なOpenRouterコストが表示されるようになり、プランナーはレーンやAPIコールごとに設定可能に。デスクトップ版の設定検索ではルーティングテーブルもヒットします。"
+summary: "Os recibos de custo agora usam o índice público de preços do OpenRouter para execuções fora do serve. O planner é configurável por raia, execução via API ou etapa de solve. A busca nas configurações encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## エージェント開発者にとっての変更点
+## O que muda no rastreamento de custos
 
-今回のリリースでは、3つの摩擦点が解消されました。サーバー外での不透明なコストレポート、邪魔な場面でもオフにできなかったプランナー、そして表示されているのに見つけられなかった設定です。
+Antes da 0.92.0, os recibos de custo para execuções fora do `serve` dependiam de um catálogo estático que ficava defasado em relação aos preços reais dos provedores. A entrada do `gpt-oss-20b` estava desatualizada, e chamadas com admissão estrita não preservavam a cotação exata aceita no momento da admissão. Se você auditava os custos depois, os números no recibo nem sempre batiam com a tarifa que o provedor realmente cobrou.
 
-### コストレシートが実際に呼び出したモデルと一致するように
+Esta versão passa essas execuções a usar o índice público de preços do OpenRouter. Slugs exatos de modelo agora resolvem para suas próprias tarifas, em vez de cair para uma correspondência aproximada ou uma entrada de catálogo que não era atualizada. Chamadas estritas armazenam a cotação usada na admissão, então o recibo reflete a tarifa que estava em vigor quando a chamada passou. A entrada do `gpt-oss-20b` no catálogo foi atualizada para acompanhar os preços atuais.
 
-0.92.0以前は、`serve` の外で実行された処理はリアルタイムの価格情報にアクセスできませんでした。フレームワークはキャッシュか推測値にフォールバックしていたため、レシートが不正確になることがよくありました。特定のOpenRouterモデルスラッグに対してワークフローステップを実行した場合、レシートのコスト行が異なるバリアントを反映したり、レートが全く表示されなかったりしたのです。これは、実行ごとのコストを監査する人にとって予算管理を破綻させるものでした。
+A mudança importa quando você roda agentes fora do ambiente servido e precisa de recibos que reconciliem com as faturas do provedor. Ela não altera como os custos são rastreados dentro do `serve`.
 
-今回からChimeraはOpenRouterの公開価格インデックスを参照します。正確なモデルスラッグを使用すると、レシートにはそのモデル固有のレートが記載されます。厳密な呼び出しでは、受け入れ時に承認された見積もりが保持されるため、承認した金額がそのまま表示されます。`gpt-oss-20b` カタログエントリも、現在のアップストリーム価格に合わせて更新されました。これにより、手動で修正することなく、OpenRouterの請求書と実際に照合できるレシートが手に入ります。
+## O planner não fica mais sempre ligado
 
-### プランナーが必須ではなくなりました
+Até agora, o planner rodava incondicionalmente. Não dava para desativá-lo em uma raia específica do Kanban, em uma execução enviada via API ou em uma etapa de solve de workflow. Isso impunha overhead de planejamento a toda tarefa, inclusive pipelines determinísticos em que as etapas são conhecidas de antemão e o planner só adiciona latência sem melhorar o resultado.
 
-今回のリリースまで、プランナーはすべてのインタラクションで実行されていました。このデフォルトはオープンエンドなタスクには理にかなっていましたが、ステップが既知である決定論的なパイプラインにはレイテンシとトークンコストを追加していました。かんばんレーン、API駆動の実行、ワークフローの解決ステップはすべて、スキップする手段がないままプランニングのオーバーヘッドを支払っていました。
+A versão 0.92.0 expõe `use_planner` como flag de configuração. Defina-a na definição de uma raia, passe-a no payload de uma execução via API ou alterne-a dentro de uma etapa de solve. O padrão continua `true`, então configurações existentes não mudam de comportamento. Se você tem raias que executam sequências fixas, agora pode desligar o planner e eliminar a chamada extra ao modelo.
 
-バージョン0.92.0では、`use_planner` が設定フラグとして導入されました。かんばんレーンに設定したり、API実行で渡したり、ワークフローの解決ステップで切り替えたりできます。プランナーはデフォルトでオンのままなので、既存の動作は変わりません。アクションの順序が事前にわかっている場合、これをオフにしてラウンドトリップを削減できるようになりました。
+## A busca nas configurações cobre a tabela de roteamento
 
-### デスクトップ設定が検索可能に
+Duas melhorias de qualidade de vida chegam ao Desktop. Primeiro, a barra de busca das configurações agora indexa a tabela de roteamento por papel. Antes, buscar um papel como "summarizer" ou o nome de um modelo não retornava resultados se a correspondência estivesse dentro da configuração de roteamento. Você precisava expandir a seção e escanear manualmente. Agora a busca encontra essas entradas diretamente.
 
-設定検索はこれまで、モデルとロールのルーティングテーブルを見逃していました。そのテーブルの存在を覚えていても正確な場所を思い出せない場合、検索フィールドに「ルーティング」と入力しても何も返ってきませんでした。そのため、すべての設定パネルを手動でスクロールする必要がありました。
+Segundo, os rótulos de roteamento e o texto dos recibos aparecem corretamente em português brasileiro. As traduções estavam quebradas em builds anteriores, exibindo strings de fallback em inglês ou texto corrompido. Os novos indicadores de conversa e as mensagens de status de turno somente-resposta também estão mais claros, removendo a ambiguidade sobre se o agente ainda está processando ou já terminou.
 
-検索がルーティングテーブルをインデックスするようになりました。同じアップデートで2つのローカライゼーションの問題も修正されています。ルーティングラベルとレシートのコピーがブラジルポルトガル語で正しく表示されるようになりました（以前は文字化けや英語で表示されていました）。新しい会話インジケーターと応答のみのターンステータスもより明確になり、ターンがまだ進行中かどうかの曖昧さがなくなりました。
+## Recursos experimentais continuam opt-in
 
-## 評価中の実験的機能
+Vários experimentos receberam atualizações, mas nenhum muda os padrões. O benchmark de extração de memória foi inconclusivo; o limite de 6.000 caracteres e o modelo global permanecem. Um modelo de extração explícito e um pré-filtro determinístico estão disponíveis como flags opt-in para equipes que quiserem testá-los. O experimento de níveis do modelo de cron mostrou acerto total em sete de oito jobs sintéticos, mas o benchmark não cobriu cargas de produção, então os padrões seguem inalterados. O refinamento enxuto de Design e os experimentos de proporcionalidade de prompt também continuam desativados por padrão.
 
-いくつかの実験がフィーチャーフラグの背後で出荷されましたが、すべてデフォルトではオフです。記憶抽出は6,000文字の上限とグローバルモデルでベンチマークされましたが、結果は決定的ではなく、デフォルトは据え置かれています。独自のワークロードでテストしたいチーム向けに、明示的な抽出モデルと決定論的プレフィルターがオプトインで利用可能です。
+Os instaladores do Desktop ainda não são assinados e podem disparar um aviso no primeiro lançamento. O app verifica assinaturas nos pacotes do atualizador, então atualizações subsequentes são checadas automaticamente.
 
-cronモデルティアの実験は合成ジョブに対して実行され、8つのうち7つで完全な正確性を達成しました。そのベンチマークには本番ワークロードが含まれていなかったため、より安価なティアはまだデフォルトではありません。リーンなDesignリファインメントとプロンプト比例性の実験も、引き続きオプトインです。これらはいずれも、明示的に有効にしない限り動作を変更しません。
+## O que fazer agora
 
-## 今すぐやるべきこと
-
-`pip install chimera-agent --upgrade` でアップグレードしてください。デスクトップ版を使用する場合、インストーラーは署名されていないため、初回起動時にOSが警告を表示する可能性があります。その後、アプリはアップデーターバンドルの署名を検証します。マージされたプルリクエストと設定の詳細の完全なリストについては、[Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0) で完全なノートを確認してください。
+Atualize com `pip install chimera-agent==0.92.0`. Se você roda agentes fora do `serve`, revise um recibo recente para confirmar que os preços batem com o painel do seu provedor. Para raias determinísticas, adicione `use_planner: false` à definição da raia e compare a latência. As notas de versão completas estão em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
