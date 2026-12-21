@@ -1,39 +1,37 @@
 ---
 title: "Chimera Agent 0.92.0: Cost receipts, planner control, and settings search"
-date: 2026-12-19
+date: 2026-12-21
 category: update
-summary: "Runs outside serve now show accurate OpenRouter costs, the planner is configurable per lane or API call, and Desktop settings search finds the routing table."
+summary: "Cost receipts now use OpenRouter's public price index for runs outside serve. The planner is configurable per lane, API run, or solve step. Settings search finds the routing table."
 version: "0.92.0"
 ---
 
-## What changes for agent builders
+## What changes for cost tracking
 
-Three friction points got addressed in this release: opaque cost reporting outside the server, a planner that could not be turned off where it got in the way, and settings that were visible but not findable.
+Before 0.92.0, cost receipts for runs executed outside `serve` relied on a static catalogue that drifted from live provider pricing. The `gpt-oss-20b` entry was stale, and strict admission calls did not preserve the exact quote accepted when the run was admitted. If you audited costs after the fact, the numbers on the receipt did not always match the rate the provider actually charged.
 
-### Cost receipts now match the model you actually called
+This release switches those runs to OpenRouter's public price index. Exact model slugs now resolve to their own rates instead of falling back to a fuzzy match or a catalogue entry that had not been updated. Strict calls store the quote used at admission, so the receipt reflects the rate that was in effect when the call went through. The `gpt-oss-20b` catalogue entry has been refreshed to match current pricing.
 
-Before 0.92.0, runs executed outside `serve` had no access to real-time pricing. The framework fell back to whatever was cached or guessed, which meant receipts were often wrong. If you ran a workflow step against a specific OpenRouter model slug, the cost line on your receipt might reflect a different variant, or no rate at all. That broke budgeting for anyone who audits per-run spend.
+The change matters when you run agents outside the served environment and need receipts that reconcile with provider invoices. It does not alter how costs are tracked inside `serve`.
 
-Now Chimera pulls from OpenRouter’s public price index. When you use an exact model slug, the receipt carries that model’s own rate. Strict calls preserve the quote that was accepted at admission time, so the number you approved is the number you see. The `gpt-oss-20b` catalogue entry was also refreshed to match current upstream pricing. The result is a receipt you can actually reconcile against your OpenRouter invoice, without manual correction.
+## The planner is no longer always on
 
-### The planner is no longer mandatory
+Until now, the planner ran unconditionally. You could not disable it for a specific Kanban lane, an API-submitted run, or a workflow solve step. That forced planning overhead onto every task, including deterministic pipelines where the steps are known in advance and a planner adds latency without improving the result.
 
-Until this release, the planner ran on every interaction. That default made sense for open-ended tasks, but it added latency and token cost to deterministic pipelines where the steps were already known. Kanban lanes, API-driven runs, and workflow solve steps all paid the planning overhead with no way to skip it.
+Version 0.92.0 exposes `use_planner` as a configuration flag. Set it on a lane definition, pass it in an API run payload, or toggle it inside a solve step. The default remains `true`, so existing setups do not change behavior. If you have lanes that execute fixed sequences, you can now turn the planner off and cut the extra model call.
 
-Version 0.92.0 introduces `use_planner` as a configuration flag. Set it on a Kanban lane, pass it in an API run, or toggle it on a workflow solve step. The planner stays on by default, so existing behavior does not change. When you know the sequence of actions ahead of time, you can now turn it off and save the round trip.
+## Settings search covers the routing table
 
-### Desktop settings are searchable
+Two quality-of-life fixes land in Desktop. First, the settings search bar now indexes the model-by-role routing table. Previously, searching for a role like "summarizer" or a model name would return no results if the match lived inside the routing configuration. You had to expand the section and scan manually. Now the search finds those entries directly.
 
-Settings search previously missed the model-by-role routing table. If you remembered the table existed but could not recall its exact location, typing "routing" into the search field returned nothing. That forced a manual scroll through every settings panel.
+Second, routing labels and receipt copy read correctly in Brazilian Portuguese. The translations were broken in earlier builds, showing English fallback strings or garbled text. New conversation indicators and answer-only turn status messages are also clearer, removing ambiguity about whether the agent is still processing or has finished.
 
-Search now indexes the routing table. The same update fixes two localization issues: routing labels and receipt copy read correctly in Brazilian Portuguese, where they previously showed garbled or English text. New conversation indicators and answer-only turn status are also clearer, removing ambiguity about whether a turn is still in progress.
+## Experimental features remain opt-in
 
-## Experimental features under evaluation
+Several experiments received updates, but none change defaults. The memory extraction benchmark was inconclusive; the 6,000-character cap and global model stay. An explicit extraction model and a deterministic pre-filter are available as opt-in flags for teams that want to test them. The cron model tiers experiment showed full correctness on seven of eight synthetic jobs, but the benchmark did not cover production workloads, so defaults are unchanged. The lean Design refinement and prompt proportionality experiments also remain off by default.
 
-Several experiments shipped behind feature flags, all off by default. Memory extraction was benchmarked with a 6,000-character cap and the global model; results were inconclusive, so the defaults remain. An explicit extraction model and a deterministic pre-filter are available as opt-in for teams that want to test them on their own workloads.
-
-A cron model tier experiment ran against synthetic jobs and achieved full correctness on seven of eight. That benchmark did not include production workloads, so the cheaper tier is not yet the default. The lean Design refinement and prompt proportionality experiments also remain opt-in. None of these change behavior unless you explicitly enable them.
+Desktop installers are still unsigned and may trigger a warning on first launch. The app verifies signatures on updater bundles, so subsequent updates are checked automatically.
 
 ## What to do now
 
-Upgrade with `pip install chimera-agent --upgrade`. If you use Desktop, the installers are unsigned and your operating system may prompt on first launch; the app verifies signatures on updater bundles after that. Review the full notes at [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0) for the complete list of merged pull requests and configuration details.
+Upgrade with `pip install chimera-agent==0.92.0`. If you run agents outside `serve`, review a recent receipt to confirm the pricing matches your provider dashboard. For deterministic lanes, add `use_planner: false` to the lane definition and compare latency. The full release notes are at [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
