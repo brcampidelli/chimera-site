@@ -1,27 +1,35 @@
 ---
 title: "Chimera Agent 0.92.0: costi più chiari, pianificazione configurabile"
-date: 2026-12-03
+date: 2026-12-22
 category: update
-summary: "La versione 0.92.0 introduce ricevute dei costi trasparenti, un planner configurabile e correzioni alle impostazioni desktop."
+summary: "Le ricevute dei costi ora usano i prezzi pubblici, il planner si può impostare per lane o per run, e la ricerca delle impostazioni Desktop trova il routing dei modelli."
 version: "0.92.0"
 ---
 
-## Ricevute dei costi finalmente leggibili
+## Ricevute dei costi che puoi davvero riconciliare
 
-Prima di questa release, le esecuzioni al di fuori di `serve` potevano lasciarti nel dubbio su quanto sarebbe costata una richiesta. Il sistema si basava su un listino prezzi che non sempre corrispondeva al modello effettivamente chiamato. Se il tuo agent usava uno slug specifico, potevi vederti addebitare una tariffa generica. Se una chiamata strict veniva ammessa a un certo prezzo, la ricevuta poteva riportarne un altro. Questo rendeva difficile fare audit di un'esecuzione o giustificare una fattura.
+Prima della 0.92.0, le run fuori da `serve` potevano generare ricevute che non corrispondevano al prezzo atteso. Il framework aveva una sua visione dei costi dei modelli e, quando uno slug non veniva riconosciuto, la ricevuta ripiegava su un valore generico. Questo rendeva difficile spiegare il costo di una run a te stesso o a chi revisiona una fattura.
 
-La versione 0.92.0 cambia le cose. Le esecuzioni fuori da `serve` ora usano il listino prezzi pubblico di OpenRouter. Gli slug esatti dei modelli hanno tariffe dedicate, quindi la ricevuta riflette il modello che hai effettivamente usato. Le chiamate strict mantengono il preventivo accettato in fase di ammissione, il che significa che il numero che vedevi prima della chiamata è lo stesso che vedi dopo. È stata anche aggiornata la voce di catalogo `gpt-oss-20b`. Se stavi costruendo agent sensibili ai costi, questa modifica elimina una fonte di deriva silenziosa tra ciò che ti aspettavi e ciò che hai pagato.
+Questa release cambia l'origine dei numeri. Le run fuori da `serve` ora usano l'indice pubblico dei prezzi di OpenRouter. Gli slug esatti dei modelli ottengono le loro tariffe specifiche invece di ereditare un fallback. Le chiamate strict mantengono il preventivo accettato in fase di ammissione, quindi la ricevuta riflette il prezzo effettivamente concordato per la run. Anche la voce di catalogo `gpt-oss-20b` è stata aggiornata.
 
-## Pianificazione dove ti serve
+L'effetto pratico è più sottile: quando guardi una ricevuta, la riga del modello e quella della tariffa ora provengono dalla stessa fonte. Se stavi mantenendo una tabella prezzi locale o modificando le ricevute a posteriori, questo ti toglie quel passaggio per i percorsi coperti.
 
-Il planner in precedenza aveva un comportamento globale. Non potevi attivarlo per una corsia Kanban e disattivarlo per un'altra, né controllarlo per singola esecuzione API o passo di risoluzione di un workflow. Questo imponeva un compromesso: accettare la pianificazione ovunque o evitarla del tutto. Per agent che mescolano passi rapidi e deterministici con compiti di ragionamento più lunghi, questa forma non era adatta.
+## Controllo del planner dove si definisce il lavoro
 
-Ora `use_planner` è configurabile su corsie Kanban, esecuzioni API e passi di risoluzione dei workflow. Il planner rimane attivo di default, quindi il comportamento esistente non cambia a meno che tu non lo disattivi esplicitamente. Questo è importante perché la pianificazione ha un costo. Una corsia che si limita a spostare dati tra strumenti non ha bisogno dello stesso overhead di una che scompone un compito multi-step. Con questa release, puoi adattare il comportamento di pianificazione al lavoro, non all'intera applicazione.
+Il planner in precedenza era un comportamento globale. Non potevi dire "questa lane pianifica, questa no" senza cambiare l'intera configurazione. Questo costringeva a scegliere tra overhead di pianificazione ovunque o da nessuna parte.
 
-## Correzioni desktop che riducono gli attriti
+Con la 0.92.0, `use_planner` è un'impostazione sulle lane Kanban, sulle run API e sugli step di solve dei workflow. Il planner rimane attivo di default, quindi il comportamento esistente non cambia. Ma ora puoi disattivarlo per una lane che esegue una sequenza fissa di tool call, o attivarlo per una singola run API dove il task trae vantaggio da un piano prima dell'esecuzione.
 
-La ricerca nelle impostazioni ora trova la tabella di routing per ruolo dei modelli. Prima potevi sapere che l'impostazione esisteva e comunque non riuscire a localizzarla tramite ricerca. Questo è stato risolto. Il routing e il testo delle ricevute vengono ora visualizzati correttamente in portoghese brasiliano, cosa che non funzionava nelle build precedenti. Le nuove conversazioni e i turni di sola risposta mostrano uno stato più chiaro, così l'interfaccia non ti lascia più nel dubbio se un turno sia in esecuzione o terminato.
+Questo è importante perché la pianificazione non è gratis. Aggiunge un passaggio prima che l'agente agisca. Per lavori deterministici, quel passaggio è puro overhead. Per lavori aperti, può fare la differenza tra una run focalizzata e una che divaga. Poterlo impostare per lane o per run significa che la decisione vive accanto al lavoro, non in un file di configurazione globale.
+
+## Impostazioni Desktop più facili da trovare
+
+La ricerca delle impostazioni ora trova la tabella di routing dei modelli per ruolo. Quella tabella esisteva già, ma se non ne conoscevi il nome esatto, la ricerca non la mostrava. Ora sì.
+
+Ci sono anche correzioni per chi legge in portoghese brasiliano. Il routing e il testo delle ricevute ora sono corretti in quella lingua. Le nuove conversazioni e i turni di sola risposta mostrano uno stato più chiaro, così l'app Desktop non ti lascia più nel dubbio se un turno è ancora in esecuzione o è finito.
 
 ## Cosa fare ora
 
-Aggiorna alla 0.92.0 e controlla i punti in cui il comportamento dei costi o della pianificazione sono importanti per te. Se esegui agent al di fuori di `serve`, verifica una ricevuta per uno slug esatto di modello e per una chiamata strict. Se usi corsie Kanban o esecuzioni API, imposta `use_planner` dove ti serve e lascia il default altrove. Le note di rilascio complete sono linkate qui: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Aggiorna alla 0.92.0 e verifica due cose. Primo, esegui un task fuori da `serve` e guarda la ricevuta. Conferma che lo slug del modello e la tariffa corrispondano a quanto ti aspetti dall'indice pubblico dei prezzi. Secondo, apri una lane o una run API dove la pianificazione non è necessaria e imposta `use_planner` a false. Se il comportamento è lo stesso e la run è più veloce, lascialo disattivato.
+
+Note di rilascio complete: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
