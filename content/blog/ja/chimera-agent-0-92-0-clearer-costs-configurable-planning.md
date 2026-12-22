@@ -1,27 +1,35 @@
 ---
 title: "Chimera Agent 0.92.0: custos mais claros, planejamento configurável"
-date: 2026-12-03
+date: 2026-12-22
 category: update
-summary: "A versão 0.92.0 traz recibos de custo transparentes, um planejador configurável e correções nas configurações do desktop."
+summary: "Os recibos de custo agora usam a tabela pública de preços, o planejador pode ser definido por lane ou execução, e a busca de configurações do Desktop encontra o roteamento de modelos."
 version: "0.92.0"
 ---
 
-## Recibos de custo que você consegue de fato ler
+## Recibos de custo que você consegue de fato conciliar
 
-Antes desta release, execuções fora do `serve` podiam te deixar no escuro sobre quanto uma requisição custaria. O sistema dependia de uma tabela de preços que nem sempre correspondia ao modelo que você estava chamando. Se seu agente usasse um slug de modelo específico, você podia ver uma tarifa genérica. Se uma chamada strict fosse admitida com um preço, o recibo podia mostrar outro. Isso dificultava auditar uma execução ou explicar uma fatura.
+Antes da 0.92.0, execuções fora do `serve` podiam gerar recibos que não batiam com o preço esperado. O framework tinha sua própria visão dos custos dos modelos e, quando um slug de modelo não era reconhecido, o recibo caía para algo genérico. Isso dificultava explicar o custo de uma execução para si mesmo ou para alguém revisando uma fatura.
 
-A versão 0.92.0 muda isso. Execuções fora do `serve` agora usam a tabela de preços pública do OpenRouter. Slugs exatos de modelo recebem suas próprias tarifas, então o recibo reflete o modelo que você realmente usou. Chamadas strict retêm a cotação usada no momento da admissão, o que significa que o número que você viu antes da chamada é o número que você vê depois dela. A entrada de catálogo `gpt-oss-20b` também foi atualizada. Se você estava construindo agentes sensíveis a custo, isso elimina uma fonte de desvio silencioso entre o que você esperava e o que pagou.
+Esta release muda a origem dos números. Execuções fora do `serve` agora usam a tabela pública de preços do OpenRouter. Slugs exatos de modelo recebem suas próprias taxas em vez de herdar um fallback. Chamadas strict retêm a cotação aceita na admissão, então o recibo reflete o preço que foi de fato aceito para a execução. A entrada de catálogo `gpt-oss-20b` também foi atualizada.
 
-## Planejamento onde você precisa
+O efeito prático é pontual: quando você olha um recibo, a linha do modelo e a linha da taxa agora vêm da mesma fonte. Se você mantinha uma tabela de preços local ou corrigia recibos depois do fato, isso elimina essa etapa para os caminhos cobertos.
 
-O planejador era antes um comportamento global. Você não podia ligá-lo para uma raia do Kanban e desligá-lo para outra, nem controlá-lo por execução de API ou etapa de resolução de workflow. Isso forçava uma escolha: ou aceitar planejamento em tudo ou evitá-lo completamente. Para agentes que misturam etapas rápidas e determinísticas com tarefas de raciocínio mais longas, esse era o encaixe errado.
+## Controle do planejador onde o trabalho é definido
 
-Agora `use_planner` é configurável em raias do Kanban, execuções de API e etapas de resolução de workflow. O planejador permanece ligado por padrão, então o comportamento existente não muda a menos que você opte por desativar. Isso importa porque planejamento tem custo. Uma raia que só move dados entre ferramentas não precisa da mesma sobrecarga que uma raia que decompõe uma tarefa de múltiplas etapas. Com esta release, você pode adequar o comportamento de planejamento ao trabalho, não à aplicação inteira.
+O planejador antes era um comportamento global. Você não conseguia dizer "esta lane planeja, esta outra não" sem alterar toda a configuração. Isso forçava as pessoas a escolher entre overhead de planejamento em tudo ou em nada.
 
-## Correções no desktop que reduzem atrito
+Com a 0.92.0, `use_planner` é uma configuração em lanes Kanban, execuções de API e passos de workflow solve. O planejador permanece ativo por padrão, então o comportamento existente não muda. Mas agora você pode desligá-lo para uma lane que executa uma sequência fixa de chamadas de ferramenta, ou ligá-lo para uma execução de API onde a tarefa se beneficia de um plano antes da execução.
 
-A busca de configurações agora encontra a tabela de roteamento de modelo por papel. Antes, você podia saber que a configuração existia e ainda assim não conseguir localizá-la pela busca. Isso foi corrigido. O texto de roteamento e cópia de recibo é exibido corretamente em português brasileiro, o que estava quebrado em builds anteriores. Novas conversas e turnos somente de resposta mostram status mais claro, para que a UI não te deixe mais na dúvida se um turno está rodando ou finalizado.
+Isso importa porque planejar não é de graça. Adiciona uma etapa antes de o agente agir. Para trabalho determinístico, essa etapa é puro overhead. Para trabalho aberto, pode ser a diferença entre uma execução focada e uma errante. Poder definir por lane ou por execução significa que a decisão mora junto ao trabalho, não em um arquivo de configuração global.
+
+## Configurações do Desktop mais fáceis de encontrar
+
+A busca de configurações agora encontra a tabela de roteamento de modelos por função. Essa tabela já existia, mas se você não soubesse o nome exato, a busca não a exibia. Agora exibe.
+
+Também há correções para leitores de português brasileiro. O roteamento e o texto dos recibos são exibidos corretamente nesse locale. Novas conversas e turnos somente de resposta mostram status mais claros, então o app Desktop não deixa mais você na dúvida se um turno ainda está rodando ou já terminou.
 
 ## O que fazer agora
 
-Atualize para a 0.92.0 e verifique os pontos onde custo ou comportamento de planejamento são relevantes para você. Se você roda agentes fora do `serve`, revise um recibo para um slug de modelo exato e uma chamada strict. Se você usa raias do Kanban ou execuções de API, defina `use_planner` onde precisar e deixe o padrão nos demais. As notas de release completas estão linkadas aqui: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Atualize para a 0.92.0 e verifique duas coisas. Primeiro, execute uma tarefa fora do `serve` e olhe o recibo. Confirme se o slug do modelo e a taxa batem com o que você espera da tabela pública de preços. Segundo, abra uma lane ou execução de API onde planejar é desnecessário e defina `use_planner` como false. Se o comportamento for o mesmo e a execução for mais rápida, mantenha desligado ali.
+
+Notas completas da release: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
