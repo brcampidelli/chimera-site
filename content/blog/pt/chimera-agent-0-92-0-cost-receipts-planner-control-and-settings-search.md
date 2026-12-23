@@ -1,37 +1,35 @@
 ---
 title: "Chimera Agent 0.92.0: Recibos de custo, controle do planner e busca nas configurações"
-date: 2026-12-21
+date: 2026-12-23
 category: update
-summary: "Recibos de custo agora usam o índice público de preços do OpenRouter para execuções fora do serve. O planner pode ser configurado por raia, execução via API ou etapa de solve. A busca nas configurações agora encontra a tabela de roteamento."
+summary: "Execuções fora do serve agora mostram os custos reais do OpenRouter, o planner pode ser ativado por execução e a busca das configurações no Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## O que muda no rastreamento de custos
+## O que você paga é o que você vê
 
-Antes da 0.92.0, os recibos de custo para execuções fora do `serve` dependiam de um catálogo estático que ficava defasado em relação aos preços reais dos provedores. A entrada do `gpt-oss-20b` estava desatualizada, e chamadas com admissão restrita não preservavam a cotação exata aceita no momento da admissão. Se você auditava os custos depois, os números no recibo nem sempre batiam com a taxa que o provedor de fato cobrou.
+O rastreamento de custos para execuções fora do `serve` estava quebrado de uma forma específica: ele dependia de um catálogo interno desatualizado. Se você usasse um slug de modelo que o OpenRouter cobra com uma taxa diferente da entrada genérica, o recibo ficava errado. Não dava para confiar nos números sem fazer uma verificação cruzada com o dashboard do provedor. Esse atrito tornava o desenvolvimento com consciência de custo mais difícil do que deveria ser.
 
-Esta versão migra essas execuções para o índice público de preços do OpenRouter. Slugs exatos de modelo agora resolvem para suas próprias taxas, em vez de cair para um match fuzzy ou uma entrada de catálogo que não havia sido atualizada. Chamadas restritas armazenam a cotação usada na admissão, então o recibo reflete a taxa que estava em vigor quando a chamada foi feita. A entrada do catálogo `gpt-oss-20b` foi atualizada para refletir os preços atuais.
+A versão 0.92.0 passa a usar o índice de preços público do OpenRouter para essas execuções. Quando você passa um slug exato de modelo, o recibo usa a taxa real daquele modelo. Quando você faz uma chamada strict, o recibo mantém a cotação que estava em vigor no momento da admissão — então o número que você vê é o mesmo que foi usado para decidir se a execução prosseguiria. A entrada de catálogo `gpt-oss-20b` também recebeu uma atualização para refletir os preços atuais.
 
-A mudança é relevante quando você executa agentes fora do ambiente servido e precisa de recibos que conciliem com as faturas do provedor. Ela não altera como os custos são rastreados dentro do `serve`.
+A mudança é relevante porque quem constrói agentes itera em prompts e escolhas de modelo fora do `serve` o tempo todo. Obter feedback de custo preciso sem sair do terminal remove uma etapa do loop. Você executa, vê o custo real, ajusta. Nenhuma aba de dashboard necessária.
 
-## O planner não está mais sempre ativo
+## Controle do planner onde você precisa
 
-Até agora, o planner executava incondicionalmente. Não era possível desabilitá-lo para uma raia específica do Kanban, uma execução enviada via API ou uma etapa de solve de um workflow. Isso impunha a sobrecarga do planejamento a toda tarefa, incluindo pipelines determinísticos onde os passos são conhecidos de antemão e o planner adiciona latência sem melhorar o resultado.
+Antes desta versão, o planner era uma chave global. Você ligava ou desligava para tudo. Isso criava uma tensão: alguns fluxos de trabalho se beneficiam do planejamento, outros se degradam quando o planner adiciona latência e sobrecarga de tokens a uma tarefa que não precisa de decomposição. Você tinha que escolher um modo e conviver com a troca.
 
-A versão 0.92.0 expõe `use_planner` como uma flag de configuração. Defina-a em uma definição de raia, passe-a no payload de uma execução via API ou alterne-a dentro de uma etapa de solve. O padrão permanece `true`, então configurações existentes não mudam de comportamento. Se você tem raias que executam sequências fixas, agora pode desligar o planner e cortar a chamada extra ao modelo.
+Agora `use_planner` é uma configuração por contexto. Você pode defini-la em uma raia do Kanban, passá-la em uma execução de API ou configurá-la em uma etapa de solve de workflow. O planner permanece ativo por padrão, então o comportamento existente não muda a menos que você opte por desativar. A diferença é que você pode desativar cirurgicamente. Uma raia que lida com tarefas simples de classificação pode pular o planejamento enquanto a raia ao lado, lidando com pesquisa em várias etapas, o mantém. Execuções de API que chamam uma única ferramenta com uma instrução clara podem desativar a sobrecarga. Etapas de workflow que já estão decompostas não pagam pela decomposição novamente.
 
-## A busca nas configurações cobre a tabela de roteamento
+Esta é uma superfície de controle, não uma alegação de desempenho. O planner ainda faz o que fazia. Você apenas decide onde ele executa.
 
-Duas melhorias de qualidade de vida chegam ao Desktop. Primeiro, a barra de busca das configurações agora indexa a tabela de roteamento por papel do modelo. Antes, buscar por um papel como "summarizer" ou um nome de modelo não retornava resultados se a correspondência estivesse dentro da configuração de roteamento. Você precisava expandir a seção e procurar manualmente. Agora a busca encontra essas entradas diretamente.
+## Configurações do Desktop que você encontra
 
-Segundo, os rótulos de roteamento e o texto de cópia do recibo são exibidos corretamente em português do Brasil. As traduções estavam quebradas em builds anteriores, mostrando strings de fallback em inglês ou texto truncado. Novos indicadores de conversa e mensagens de status de turno do tipo somente-resposta também estão mais claros, removendo a ambiguidade sobre se o agente ainda está processando ou se já terminou.
+A busca de configurações no aplicativo Desktop anteriormente ignorava a tabela de roteamento de modelo por função. Se você digitasse "routing" ou o nome de uma função no campo de busca, não obtinha nada. Você precisava saber onde a tabela ficava e navegar até ela manualmente. Isso está corrigido. A busca agora indexa a tabela de roteamento, para que você possa pular para ela da mesma forma que pula para qualquer outra configuração.
 
-## Funcionalidades experimentais permanecem opt-in
-
-Vários experimentos receberam atualizações, mas nenhum muda os padrões. O benchmark de extração de memória foi inconclusivo; o limite de 6.000 caracteres e o modelo global permanecem. Um modelo de extração explícito e um pré-filtro determinístico estão disponíveis como flags opt-in para times que quiserem testá-los. O experimento de tiers de modelo cron mostrou acerto total em sete de oito tarefas sintéticas, mas o benchmark não cobriu cargas de trabalho de produção, então os padrões seguem inalterados. Os experimentos de refinamento enxuto de Design e proporcionalidade de prompt também permanecem desligados por padrão.
-
-Os instaladores Desktop ainda não são assinados e podem disparar um aviso no primeiro lançamento. O app verifica assinaturas nos pacotes do atualizador, então atualizações subsequentes são conferidas automaticamente.
+Duas correções de localização foram enviadas junto com isso. A tabela de roteamento e o texto do recibo agora são exibidos corretamente em português brasileiro. Novas conversas e turnos somente de resposta também mostram indicadores de status mais claros, para que você não fique na dúvida se o agente está pensando ou travado.
 
 ## O que fazer agora
 
-Atualize com `pip install chimera-agent==0.92.0`. Se você executa agentes fora do `serve`, revise um recibo recente para confirmar que os preços batem com o dashboard do seu provedor. Para raias determinísticas, adicione `use_planner: false` à definição da raia e compare a latência. As notas de versão completas estão em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Atualize com `pip install chimera-agent --upgrade` e verifique sua versão com `chimera --version`. Se você estiver no Desktop, baixe o instalador mais recente na página de releases. Os instaladores não são assinados e podem solicitar confirmação na primeira execução; o aplicativo verifica assinaturas nos pacotes de atualização depois disso.
+
+Notas de versão completas: [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0)
