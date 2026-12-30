@@ -1,33 +1,33 @@
 ---
-title: "Chimera Agent 0.92.0: Recibos de custo, controle do planner e busca nas configurações"
-date: 2026-11-30
+title: "Chimera Agent 0.92.0: Recibos de custo, controle do planner e configurações pesquisáveis"
+date: 2026-12-30
 category: update
-summary: "Recibos de custo agora usam o índice público de preços do OpenRouter para execuções fora do serve, o planner pode ser desabilitado por raia ou chamada de API, e a busca das configurações no Desktop encontra a tabela de roteamento."
+summary: "Execuções fora do serve agora mostram custos precisos por modelo, o planner pode ser desabilitado por raia ou chamada de API, e a busca de configurações do Desktop encontra a tabela de roteamento."
 version: "0.92.0"
 ---
 
-## O que muda no rastreamento de custos
+## O que você paga é o que você vê
 
-Antes da 0.92.0, os recibos de custo para execuções fora do `serve` dependiam de um catálogo estático que ficava defasado em relação aos preços reais dos provedores. Um slug de modelo que não batesse exatamente com o catálogo caía para uma taxa genérica, então você não podia confiar no recibo de uma execução que usasse uma variante menos comum. O próprio recibo não dava nenhuma indicação de qual taxa foi aplicada ou se era um fallback.
+O rastreamento de custos para execuções fora do `serve` era um chute. O sistema puxava taxas de uma entrada genérica de catálogo, o que fazia com que variantes diferentes de modelo frequentemente mostrassem custos idênticos e incorretos. Um modelo 20B com fine-tuning e sua versão base reportavam o mesmo preço, mesmo quando os provedores cobravam taxas diferentes. O recibo que você via após uma execução não refletia o que o provedor de fato cobrava.
 
-Esta versão migra essas execuções para o índice público de preços do OpenRouter. Quando o slug do modelo corresponde a uma entrada no índice, o recibo usa aquela taxa específica. Quando uma execução é admitida sob modo estrito, o recibo mantém a cotação exata usada no momento da admissão. Agora você vê se o custo reflete uma correspondência precisa ou uma taxa cotada, e o valor no recibo corresponde ao que o provedor de fato cobrou. A entrada do catálogo `gpt-oss-20b` também foi atualizada para se alinhar com o preço atual, então execuções que a referenciam não produzem mais totais enganosos.
+A versão 0.92.0 corrige isso ao passar a usar o índice público de preços do OpenRouter para todas as execuções fora do `serve`. Quando você usa um slug exato de modelo, o recibo agora mostra a taxa específica daquele modelo. Chamadas strict vão além: elas retêm a cotação exata que foi usada no momento da admissão, então o número no recibo bate com o número que autorizou a chamada. A entrada de catálogo `gpt-oss-20b` também foi atualizada para refletir a precificação atual. Se você estava exportando recibos para cobrança ou análise de custos, os dados agora são confiáveis.
 
-A mudança é relevante porque criadores de agentes que rodam cargas sensíveis a custo fora do `serve` estavam tomando decisões com dados incorretos. Um recibo que sub-reportava o custo em alguns pontos percentuais, multiplicado por centenas de execuções, gerava surpresas no orçamento. O novo comportamento te dá um recibo que você consegue conciliar com o painel do provedor sem ajuste manual.
+## O planner não é mais obrigatório
 
-## Controle do planner vai para onde você precisa
+Antes desta versão, cada raia Kanban, cada execução de API e cada etapa de resolução de workflow rodavam com o planner habilitado. Não havia como desligá-lo. Para pipelines determinísticos em que você sabe exatamente qual deve ser o próximo passo, o planner adicionava latência e sobrecarga de tokens sem benefício algum. Você pagava por planejamento que não precisava.
 
-O planner ficava sempre ligado, e não havia como desligá-lo para uma raia específica, uma chamada de API ou um passo de resolução de workflow. Se você tinha uma raia que executava uma única chamada de ferramenta determinística, o planner rodava mesmo assim, adicionando latência e custo de tokens sem benefício algum. Se você chamava o agente via API para uma tarefa que precisava de um caminho de execução direto, você pagava por planejamento que não queria.
+Agora você pode definir `use_planner` em raias Kanban individuais, configurações de execução de API e etapas de resolução de workflow. O planner permanece ligado por padrão, então as configurações existentes continuam funcionando sem alterações. Mas quando uma raia executa uma sequência fixa de chamadas de ferramenta, ou uma etapa de resolução tem uma única ação conhecida, você pode desabilitar o planejamento e pular a passada extra de raciocínio. A mudança é por escopo: você pode manter o planner ligado para raias exploratórias e desligá-lo para as repetitivas, tudo dentro do mesmo projeto.
 
-A versão 0.92.0 expõe `use_planner` como uma flag de configuração em raias Kanban, execuções de API e passos de resolução de workflow. O planner permanece ligado por padrão, então o comportamento existente não muda a menos que você opte por desligar. Defina a flag como false em uma raia que executa um único passo de recuperação, e o agente pula a fase de planejamento por completo. Defina-a em uma execução de API que segue uma sequência conhecida, e você economiza os tokens de planejamento. A flag é por contexto: uma raia com planejamento desabilitado não afeta outras raias nem o padrão global.
+## Configurações do Desktop que você de fato encontra
 
-Isso não é uma reescrita do planner. É uma superfície de controle para casos em que o planejamento era puro overhead. Se o seu agente se beneficia do planner, mantenha o padrão. Se você tem uma raia onde sabe exatamente o que o agente deve fazer, agora você tem a chave.
+A busca de configurações no app Desktop antes ignorava a tabela de roteamento de modelo por papel. Você podia buscar por "roteador" ou "roteamento" e não obter resultados, mesmo que a tabela existisse no painel de configurações. A única forma de chegar até ela era rolar manualmente por cada seção de configurações. Para quem gerencia múltiplos papéis com atribuições de modelo diferentes, isso transformava uma verificação rápida numa caçada.
 
-## Configurações do Desktop que você encontra
+A busca agora indexa a tabela de roteamento. Digite o nome de um papel, um slug de modelo ou "roteamento", e o painel de configurações te leva diretamente à tabela. A mesma atualização corrige dois problemas de localização: rótulos de roteamento e a cópia de recibos agora são exibidos corretamente em português do Brasil, em vez de voltarem para fragmentos em inglês. Novos indicadores de conversa e mensagens de status de turno do tipo somente-resposta também estão mais claros, para que você saiba de relance se um turno está aguardando, fluindo ou completo.
 
-A busca de configurações do app Desktop antes não indexava a tabela de roteamento de modelos por papel. Você podia buscar por um nome de modelo e não obter resultado, mesmo que o modelo estivesse atribuído a um papel na configuração de roteamento. A tabela de roteamento era invisível para a busca, então você precisava rolar o painel de configurações para encontrá-la.
+## O que permanece experimental
 
-A busca agora inclui a tabela de roteamento. Digite um nome de modelo ou um papel, e a busca retorna a entrada de roteamento correspondente. O painel de roteamento e a cópia do recibo também são exibidos corretamente em português do Brasil, onde traduções anteriores quebravam o layout ou exibiam chaves placeholder. Novas conversas e turnos só de resposta mostram rótulos de status mais claros, para que você saiba se o agente está esperando o resultado de uma ferramenta ou compondo uma resposta sem precisar adivinhar por um spinner.
+Vários experimentos receberam atualizações, mas continuam sendo opcionais com os padrões inalterados. O benchmark de extração de memória foi inconclusivo, então o limite de 6.000 caracteres e o modelo global permanecem. Você pode optar por um modelo de extração explícito e um pré-filtro determinístico se quiser testá-los. O experimento de níveis de modelo cron mostrou total correção em sete de oito jobs sintéticos, mas jobs sintéticos não são cargas de trabalho de produção, e os padrões não mudam. Os experimentos de refinamento enxuto de Design e proporcionalidade de prompt também permanecem desligados por padrão.
 
-## O que fazer agora
+## Obtenha a versão
 
-Atualize com `pip install chimera-agent --upgrade`. Se você tem raias ou execuções de API que não precisam de planejamento, defina `use_planner: false` na configuração delas. Confira um recibo de custo de uma execução fora do `serve` com o painel do seu provedor para confirmar o novo alinhamento de preços. A lista completa de mudanças está nas [notas de versão][Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
+Atualize com `pip install chimera-agent --upgrade` e defina `use_planner` nas raias ou execuções de API onde você quiser pular o planejamento. Os instaladores do Desktop não são assinados e podem pedir confirmação na primeira execução; o app verifica assinaturas nos pacotes do atualizador. Notas completas em [Chimera Agent v0.92.0](https://github.com/brcampidelli/chimera-agent/releases/tag/v0.92.0).
